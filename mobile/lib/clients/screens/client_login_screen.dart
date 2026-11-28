@@ -137,7 +137,7 @@ class _ClientLoginScreenState extends State<ClientLoginScreen> {
     final awaitingCode = auth.awaitingCode;
 
     return Scaffold(
-      backgroundColor: AppTheme.cream,
+      backgroundColor: AppTheme.bgPage,
       body: SafeArea(
         child: Stack(
           children: [
@@ -199,11 +199,25 @@ class _ClientLoginScreenState extends State<ClientLoginScreen> {
                       ],
                     ),
                     const SizedBox(height: 18),
-                    Image.asset(
-                      'assets/images/logo.png',
-                      width: 58,
-                      height: 58,
-                      fit: BoxFit.contain,
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Image.asset(
+                          'assets/images/logo.png',
+                          width: 58,
+                          height: 58,
+                          fit: BoxFit.contain,
+                        ),
+                        const Text(
+                          'ventOut',
+                          style: TextStyle(
+                            fontSize: 24,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.8,
+                            color: AppTheme.brandRed,
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 14),
                     Text(

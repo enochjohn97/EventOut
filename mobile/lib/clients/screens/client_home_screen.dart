@@ -26,6 +26,13 @@ class ClientHomeScreen extends StatelessWidget {
     final auth = context.watch<ClientAuthProvider>();
     final data = context.watch<ClientDataProvider>();
     final client = auth.client;
+    final upcomingEvents = data.upcomingEvents;
+    final ticketedEvents = upcomingEvents
+        .where((event) => event.listingType?.toLowerCase() != 'ads_only')
+        .toList();
+    final advertisedEvents = upcomingEvents
+        .where((event) => event.listingType?.toLowerCase() == 'ads_only')
+        .toList();
 
     return Scaffold(
       appBar: AppBar(
@@ -74,11 +81,11 @@ class ClientHomeScreen extends StatelessWidget {
               const SizedBox(height: 18),
               _quickActions(context),
               ClientSectionHeader(
-                'Upcoming events',
+                'Events with tickets',
                 actionLabel: 'See all',
                 onAction: () => onSelectTab(1),
               ),
-              if (data.upcomingEvents.isEmpty)
+              if (ticketedEvents.isEmpty && advertisedEvents.isEmpty)
                 ClientEmptyState(
                   icon: Icons.event_outlined,
                   title: 'No upcoming events',
@@ -90,10 +97,23 @@ class ClientHomeScreen extends StatelessWidget {
                     label: const Text('Create event'),
                   ),
                 )
+              else if (ticketedEvents.isEmpty)
+                _emptyEventSection('No upcoming events with tickets')
               else
-                ...data.upcomingEvents
+                ...ticketedEvents
                     .take(3)
                     .map((event) => _eventTile(context, event)),
+              ClientSectionHeader(
+                'Advertise events',
+                actionLabel: 'See all',
+                onAction: () => onSelectTab(1),
+              ),
+              if (advertisedEvents.isNotEmpty)
+                ...advertisedEvents
+                    .take(3)
+                    .map((event) => _eventTile(context, event))
+              else if (ticketedEvents.isNotEmpty)
+                _emptyEventSection('No upcoming advertised events'),
               const SizedBox(height: 10),
               ClientSectionHeader(
                 'Recent payments',
@@ -424,6 +444,16 @@ class ClientHomeScreen extends StatelessWidget {
     color: AppTheme.primary.withValues(alpha: 0.08),
     child: const Icon(Icons.event, color: AppTheme.primary, size: 22),
   );
+
+  Widget _emptyEventSection(String message) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Text(
+        message,
+        style: const TextStyle(fontSize: 12, color: AppTheme.textMuted),
+      ),
+    );
+  }
 
   Widget _errorBanner(String message) {
     return Container(
