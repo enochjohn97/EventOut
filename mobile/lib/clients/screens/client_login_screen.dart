@@ -198,8 +198,7 @@ class _ClientLoginScreenState extends State<ClientLoginScreen> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 18),
-                    Row(
+                    const SizedBox(height: 18),                    Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Image.asset(
