@@ -25,11 +25,7 @@ class CheckoutScreen extends StatefulWidget {
   /// Only the recipient's email is collected under Contact Information.
   final bool giftMode;
 
-  const CheckoutScreen({
-    super.key,
-    required this.event,
-    this.giftMode = false,
-  });
+  const CheckoutScreen({super.key, required this.event, this.giftMode = false});
 
   @override
   State<CheckoutScreen> createState() => _CheckoutScreenState();
@@ -81,7 +77,7 @@ class _CheckoutScreenState extends State<CheckoutScreen>
       });
     }
 
-    if (widget.giftMode) {
+    if (widget.giftMode && !EventUtils.isAdsOnly(widget.event)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _checkGiftQuota();
       });
@@ -115,9 +111,8 @@ class _CheckoutScreenState extends State<CheckoutScreen>
   }
 
   /// Recipient address for a gift purchase, or null for a normal checkout.
-  String? get _giftRecipientEmail => widget.giftMode
-      ? _giftEmailCtrl.text.trim()
-      : null;
+  String? get _giftRecipientEmail =>
+      widget.giftMode ? _giftEmailCtrl.text.trim() : null;
 
   /// Base tier price (before fee) — exactly what the backend charges for.
   /// Falls back to the legacy `price` for events whose tier columns are empty
@@ -162,6 +157,12 @@ class _CheckoutScreenState extends State<CheckoutScreen>
   }
 
   Future<void> _pay() async {
+    if (EventUtils.isAdsOnly(widget.event)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('This event is advertisement-only.')),
+      );
+      return;
+    }
     if (!_formKey.currentState!.validate()) return;
 
     final auth = context.read<AuthProvider>();
@@ -194,9 +195,7 @@ class _CheckoutScreenState extends State<CheckoutScreen>
             'phone': _phoneCtrl.text.trim(),
           },
           giftRecipientEmail: _giftRecipientEmail,
-          giftRecipientName: widget.giftMode
-              ? _giftNameCtrl.text.trim()
-              : null,
+          giftRecipientName: widget.giftMode ? _giftNameCtrl.text.trim() : null,
           giftRecipientPhone: widget.giftMode
               ? _giftPhoneCtrl.text.trim()
               : null,
@@ -286,7 +285,9 @@ class _CheckoutScreenState extends State<CheckoutScreen>
           () => UserPaymentService.verifyPayment(reference),
         );
         final status = data['status']?.toString();
-        if (status == 'success') return _PaymentCheck(_PaymentOutcome.success, data);
+        if (status == 'success') {
+          return _PaymentCheck(_PaymentOutcome.success, data);
+        }
         if (status == 'processing') {
           await Future<void>.delayed(delay);
           continue;
@@ -369,7 +370,8 @@ class _CheckoutScreenState extends State<CheckoutScreen>
         'event_name':
             result['event_name']?.toString() ?? widget.event.eventName,
         'amount': result['amount'] ?? _total,
-        'barcodes': ticketData['buyer_barcodes'] ??
+        'barcodes':
+            ticketData['buyer_barcodes'] ??
             ticketData['barcodes'] ??
             ticketData['tickets'],
         'barcode': ticketData['barcode'],
@@ -425,10 +427,7 @@ class _CheckoutScreenState extends State<CheckoutScreen>
       barrierDismissible: false,
       builder: (dialogContext) => AlertDialog(
         icon: const Icon(Icons.block, color: AppTheme.error, size: 36),
-        title: const Text(
-          'Limit Exceeded',
-          textAlign: TextAlign.center,
-        ),
+        title: const Text('Limit Exceeded', textAlign: TextAlign.center),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -470,6 +469,20 @@ class _CheckoutScreenState extends State<CheckoutScreen>
 
   @override
   Widget build(BuildContext context) {
+    if (EventUtils.isAdsOnly(widget.event)) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Event advertisement')),
+        body: const Center(
+          child: Padding(
+            padding: EdgeInsets.all(24),
+            child: Text(
+              'This event is advertisement-only and does not offer tickets.',
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ),
+      );
+    }
     final imageUrl =
         widget.event.absoluteImageUrl ??
         ApiClient().absoluteUrl(widget.event.imagePath);
@@ -484,11 +497,7 @@ class _CheckoutScreenState extends State<CheckoutScreen>
                 'Get for someone else',
                 style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
               )
-            : const BrandLogo(
-                size: 27,
-                markSize: 23,
-                animateEveryMinute: true,
-              ),
+            : const BrandLogo(size: 27, markSize: 23, animateEveryMinute: true),
       ),
       body: Center(
         child: ConstrainedBox(
@@ -575,7 +584,11 @@ class _CheckoutScreenState extends State<CheckoutScreen>
                         ),
                         child: Row(
                           children: [
-                            const Icon(Icons.block, color: AppTheme.error, size: 24),
+                            const Icon(
+                              Icons.block,
+                              color: AppTheme.error,
+                              size: 24,
+                            ),
                             const SizedBox(width: 10),
                             const Expanded(
                               child: Text(
@@ -591,7 +604,9 @@ class _CheckoutScreenState extends State<CheckoutScreen>
                         ),
                       ),
                       const SizedBox(height: 12),
-                    ] else if (_giftWarning != null || (_giftCreationsLeft <= 5 && _giftCreationsLeft > 0)) ...[
+                    ] else if (_giftWarning != null ||
+                        (_giftCreationsLeft <= 5 &&
+                            _giftCreationsLeft > 0)) ...[
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 14,
@@ -601,7 +616,9 @@ class _CheckoutScreenState extends State<CheckoutScreen>
                           color: const Color(0xFFFEF3C7),
                           borderRadius: BorderRadius.circular(10),
                           border: Border.all(
-                            color: const Color(0xFFF59E0B).withValues(alpha: 0.5),
+                            color: const Color(
+                              0xFFF59E0B,
+                            ).withValues(alpha: 0.5),
                           ),
                         ),
                         child: Row(
@@ -691,58 +708,60 @@ class _CheckoutScreenState extends State<CheckoutScreen>
                       },
                     ),
                   ] else ...[
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextFormField(
-                          controller: _fnameCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'First Name *',
-                          ),
-                          inputFormatters: [
-                            FilteringTextInputFormatter.allow(
-                              RegExp(r'[A-Za-zÀ-ÖØ-öø-ÿ ]'),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextFormField(
+                            controller: _fnameCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'First Name *',
                             ),
-                          ],
-                          autovalidateMode: AutovalidateMode.onUserInteraction,
-                          validator: (value) => _name(value, 'first name'),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: TextFormField(
-                          controller: _lnameCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Last Name *',
+                            inputFormatters: [
+                              FilteringTextInputFormatter.allow(
+                                RegExp(r'[A-Za-zÀ-ÖØ-öø-ÿ ]'),
+                              ),
+                            ],
+                            autovalidateMode:
+                                AutovalidateMode.onUserInteraction,
+                            validator: (value) => _name(value, 'first name'),
                           ),
-                          inputFormatters: [
-                            FilteringTextInputFormatter.allow(
-                              RegExp(r'[A-Za-zÀ-ÖØ-öø-ÿ ]'),
-                            ),
-                          ],
-                          autovalidateMode: AutovalidateMode.onUserInteraction,
-                          validator: (value) => _name(value, 'last name'),
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: _emailCtrl,
-                    decoration: const InputDecoration(labelText: 'Email *'),
-                    keyboardType: TextInputType.emailAddress,
-                    autovalidateMode: AutovalidateMode.onUserInteraction,
-                    validator: _email,
-                  ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: _phoneCtrl,
-                    decoration: const InputDecoration(labelText: 'Phone *'),
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    autovalidateMode: AutovalidateMode.onUserInteraction,
-                    validator: _phone,
-                  ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: TextFormField(
+                            controller: _lnameCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'Last Name *',
+                            ),
+                            inputFormatters: [
+                              FilteringTextInputFormatter.allow(
+                                RegExp(r'[A-Za-zÀ-ÖØ-öø-ÿ ]'),
+                              ),
+                            ],
+                            autovalidateMode:
+                                AutovalidateMode.onUserInteraction,
+                            validator: (value) => _name(value, 'last name'),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: _emailCtrl,
+                      decoration: const InputDecoration(labelText: 'Email *'),
+                      keyboardType: TextInputType.emailAddress,
+                      autovalidateMode: AutovalidateMode.onUserInteraction,
+                      validator: _email,
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: _phoneCtrl,
+                      decoration: const InputDecoration(labelText: 'Phone *'),
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      autovalidateMode: AutovalidateMode.onUserInteraction,
+                      validator: _phone,
+                    ),
                   ],
                   const SizedBox(height: 20),
                   // Ticket tier picker — only the tiers the organizer enabled
@@ -785,7 +804,9 @@ class _CheckoutScreenState extends State<CheckoutScreen>
                           IconButton(
                             // Never let the buyer step past the organizer's
                             // remaining stock or total event tickets.
-                            onPressed: (_maxQuantity == null || _quantity < _maxQuantity!)
+                            onPressed:
+                                (_maxQuantity == null ||
+                                    _quantity < _maxQuantity!)
                                 ? () => setState(() {
                                     _quantity++;
                                     _clampQuantity();
@@ -891,65 +912,65 @@ class _CheckoutScreenState extends State<CheckoutScreen>
                   child: Opacity(
                     opacity: soldOut ? 0.45 : 1,
                     child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 9,
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (selected) ...[
-                          const Icon(
-                            Icons.check,
-                            size: 15,
-                            color: Colors.white,
-                          ),
-                          const SizedBox(width: 6),
-                        ],
-                        Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              EventUtils.tierName(tier),
-                              style: TextStyle(
-                                fontWeight: FontWeight.w700,
-                                color: selected
-                                    ? Colors.white
-                                    : AppTheme.textMain,
-                              ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 9,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (selected) ...[
+                            const Icon(
+                              Icons.check,
+                              size: 15,
+                              color: Colors.white,
                             ),
-                            Text(
-                              EventUtils.tierPriceLabel(widget.event, tier),
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w600,
-                                color: selected
-                                    ? Colors.white
-                                    : AppTheme.textMuted,
-                              ),
-                            ),
-                            // The organizer's ticket capacity/limit for this tier,
-                            // so buyers see stock before they reach Paystack.
-                            if (widget.event.capacityForTier(tier) != null)
+                            const SizedBox(width: 6),
+                          ],
+                          Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
                               Text(
-                                soldOut
-                                    ? 'Sold out'
-                                    : '${widget.event.remainingForTier(tier)} of ${widget.event.capacityForTier(tier)} left',
+                                EventUtils.tierName(tier),
                                 style: TextStyle(
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w600,
+                                  fontWeight: FontWeight.w700,
                                   color: selected
-                                      ? Colors.white70
-                                      : (soldOut
-                                          ? const Color(0xFFDC2626)
-                                          : AppTheme.textMuted),
+                                      ? Colors.white
+                                      : AppTheme.textMain,
                                 ),
                               ),
-                          ],
-                        ),
-                      ],
-                    ),
+                              Text(
+                                EventUtils.tierPriceLabel(widget.event, tier),
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: selected
+                                      ? Colors.white
+                                      : AppTheme.textMuted,
+                                ),
+                              ),
+                              // The organizer's ticket capacity/limit for this tier,
+                              // so buyers see stock before they reach Paystack.
+                              if (widget.event.capacityForTier(tier) != null)
+                                Text(
+                                  soldOut
+                                      ? 'Sold out'
+                                      : '${widget.event.remainingForTier(tier)} of ${widget.event.capacityForTier(tier)} left',
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: selected
+                                        ? Colors.white70
+                                        : (soldOut
+                                              ? const Color(0xFFDC2626)
+                                              : AppTheme.textMuted),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),

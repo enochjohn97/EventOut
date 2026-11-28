@@ -242,8 +242,13 @@ class _EventDetailSheetState extends State<_EventDetailSheet> {
                       borderRadius: BorderRadius.circular(12),
                       child: _infoTile(Icons.location_on_outlined, 'Venue', EventUtils.venueLine(_event), linkStyle: true),
                     ),
-                    _infoTile(Icons.confirmation_number_outlined, 'Price',
-                        '${EventUtils.formatPrice(_event)}  (${EventUtils.tierLabel(_event)})'),
+                    _infoTile(
+                      Icons.confirmation_number_outlined,
+                      EventUtils.isAdsOnly(_event) ? 'Listing' : 'Price',
+                      EventUtils.isAdsOnly(_event)
+                          ? 'Advertisement'
+                          : '${EventUtils.formatPrice(_event)}  (${EventUtils.tierLabel(_event)})',
+                    ),
                     if (_event.category != null)
                       _infoTile(Icons.category_outlined, 'Category', _event.category!),
                     const SizedBox(height: 16),
@@ -254,23 +259,25 @@ class _EventDetailSheetState extends State<_EventDetailSheet> {
                       style: const TextStyle(color: AppTheme.textMuted, height: 1.5),
                     ),
                     const SizedBox(height: 24),
-                    SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton(
-                        onPressed: canBuy ? widget.onGetTicket : null,
-                        child: Text(buyLabel),
-                      ),
-                    ),
-                    if (widget.onGiftTicket != null) ...[
-                      const SizedBox(height: 10),
+                    if (!EventUtils.isAdsOnly(_event)) ...[
                       SizedBox(
                         width: double.infinity,
-                        child: OutlinedButton.icon(
-                          onPressed: canBuy ? widget.onGiftTicket : null,
-                          icon: const Icon(Icons.card_giftcard, size: 18),
-                          label: const Text('Get for someone else'),
+                        child: ElevatedButton(
+                          onPressed: canBuy ? widget.onGetTicket : null,
+                          child: Text(buyLabel),
                         ),
                       ),
+                      if (widget.onGiftTicket != null) ...[
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            onPressed: canBuy ? widget.onGiftTicket : null,
+                            icon: const Icon(Icons.card_giftcard, size: 18),
+                            label: const Text('Get for someone else'),
+                          ),
+                        ),
+                      ],
                     ],
                     const SizedBox(height: 12),
                   ],

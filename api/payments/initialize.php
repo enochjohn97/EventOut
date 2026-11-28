@@ -126,6 +126,23 @@ try {
         exit;
     }
 
+    $listingStmt = $pdo->prepare(
+        'SELECT metadata FROM events WHERE id = ? AND deleted_at IS NULL'
+    );
+    $listingStmt->execute([$event_id]);
+    $listingMetadata = json_decode((string)$listingStmt->fetchColumn(), true);
+    if (
+        is_array($listingMetadata) &&
+        strtolower(trim((string)($listingMetadata['listing_type'] ?? ''))) === 'ads_only'
+    ) {
+        http_response_code(409);
+        echo json_encode([
+            'success' => false,
+            'message' => 'This event is advertisement-only and does not offer tickets.',
+        ]);
+        exit;
+    }
+
     // ── Gift recipient resolution & creation ─────────────────────────────────
     // "Get for someone else": recipient details are validated, stored under User A,
     // and capped at 50 creations (warning at 45-49, limit modal at 50).

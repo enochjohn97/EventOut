@@ -15,6 +15,7 @@ class EventModel {
   final double? vipPrice;
   final double? premiumPrice;
   final String? ticketTypeMode;
+  final String? listingType;
   final bool? isFree;
   final String? imagePath;
   final String? absoluteImageUrl;
@@ -56,6 +57,7 @@ class EventModel {
     this.vipPrice,
     this.premiumPrice,
     this.ticketTypeMode,
+    this.listingType,
     this.isFree,
     this.imagePath,
     this.absoluteImageUrl,
@@ -141,6 +143,7 @@ class EventModel {
       ticketTypeMode:
           json['ticket_type_mode']?.toString() ??
           json['ticket_type']?.toString(),
+      listingType: json['listing_type']?.toString(),
       isFree: toNullableBool(json['is_free']),
       imagePath: imagePath,
       absoluteImageUrl: absoluteImage,
@@ -198,6 +201,7 @@ class EventModel {
     'vip_price': vipPrice,
     'premium_price': premiumPrice,
     'ticket_type_mode': ticketTypeMode,
+    'listing_type': listingType,
     'is_free': isFree,
     'image_path': imagePath,
     'absolute_image_url': absoluteImageUrl,
@@ -236,6 +240,7 @@ class EventModel {
       vipPrice: vipPrice,
       premiumPrice: premiumPrice,
       ticketTypeMode: ticketTypeMode,
+      listingType: listingType,
       isFree: isFree,
       imagePath: imagePath,
       absoluteImageUrl: absoluteImageUrl,

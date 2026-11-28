@@ -58,7 +58,6 @@ class _CreateEventSheetState extends State<CreateEventSheet> {
   DateTime? _date;
   TimeOfDay? _time;
   String _listingType = 'ticketed';
-  String _capacityTier = '0-100';
 
   static const Map<String, int> _listingFees = {
     'ads_only': 500,
@@ -78,9 +77,7 @@ class _CreateEventSheetState extends State<CreateEventSheet> {
   List<String> _categories = List<String>.of(EventUtils.eventCategories);
   List<String> _states = List<String>.of(EventUtils.nigeriaStates);
 
-  static final _nameRule = RegExp(
-    r"^[A-Za-zÀ-ÖØ-öø-ÿ][A-Za-zÀ-ÖØ-öø-ÿ'. -]*$",
-  );
+  static final _nameRule = RegExp(r"^[A-Za-zÀ-ÖØ-öø-ÿ][A-Za-zÀ-ÖØ-öø-ÿ'. -]*$");
   static final _phoneRule = RegExp(r'^\+?[0-9][0-9\s\-]{6,17}$');
 
   @override
@@ -243,6 +240,22 @@ class _CreateEventSheetState extends State<CreateEventSheet> {
       ? 'VIP'
       : '${tier[0].toUpperCase()}${tier.substring(1)}';
 
+  int get _totalAttendees => _tiers.fold(
+    0,
+    (total, tier) => total + (int.tryParse(_qtyCtrl(tier).text.trim()) ?? 0),
+  );
+
+  String get _capacityTier => switch (_totalAttendees) {
+    <= 100 => '0-100',
+    <= 250 => '101-250',
+    <= 500 => '251-500',
+    <= 1000 => '501-1000',
+    _ => '1001-unlimited',
+  };
+
+  int get _listingFee =>
+      _listingFees[_listingType == 'ads_only' ? 'ads_only' : _capacityTier]!;
+
   double _tierPrice(String tier) {
     final raw = switch (tier) {
       'vip' => _vipPriceCtrl.text,
@@ -316,50 +329,26 @@ class _CreateEventSheetState extends State<CreateEventSheet> {
       return;
     }
     if (_listingType == 'ticketed') {
-      if (!_listingFees.containsKey(_capacityTier)) {
-        setState(() => _error = 'Choose an event capacity bracket.');
-        return;
-      }
       if (_tiers.isEmpty) {
         setState(() => _error = 'Choose at least one ticket category.');
         return;
       }
       if (_tiers.any((tier) => _tierPrice(tier) <= 0)) {
-        setState(() => _error = 'Enter a price above zero for each ticket type.');
+        setState(
+          () => _error = 'Enter a price above zero for each ticket type.',
+        );
         return;
       }
 
-      var totalQuantity = 0;
       for (final tier in _tiers) {
         final quantity = int.tryParse(_qtyCtrl(tier).text.trim());
         if (quantity == null || quantity <= 0) {
-          setState(() => _error =
-              'Enter a quantity above zero for every selected ticket type.');
+          setState(
+            () => _error =
+                'Enter a quantity above zero for every selected ticket type.',
+          );
           return;
         }
-        totalQuantity += quantity;
-      }
-
-      final capacityLimit = switch (_capacityTier) {
-        '0-100' => 100,
-        '101-250' => 250,
-        '251-500' => 500,
-        '501-1000' => 1000,
-        _ => null,
-      };
-      final capacityMinimum = switch (_capacityTier) {
-        '101-250' => 101,
-        '251-500' => 251,
-        '501-1000' => 501,
-        '1001-unlimited' => 1001,
-        _ => 1,
-      };
-
-      if (totalQuantity < capacityMinimum ||
-          (capacityLimit != null && totalQuantity > capacityLimit)) {
-        setState(() => _error =
-            'Combined ticket quantities must fit the selected $_capacityTier capacity bracket.');
-        return;
       }
     }
 
@@ -400,13 +389,15 @@ class _CreateEventSheetState extends State<CreateEventSheet> {
       field(
         'locations_json',
         jsonEncode([
-          for (final state in _selectedStates) {'state': state, 'address': address},
+          for (final state in _selectedStates)
+            {'state': state, 'address': address},
         ]),
       );
       field('listing_type', _listingType);
       field('price', basePrice.toStringAsFixed(2));
+      field('capacity_tier', _capacityTier);
+      field('listing_fee_amount', _listingFee.toString());
       if (_listingType == 'ticketed') {
-        field('capacity_tier', _capacityTier);
         field('ticket_type', tierList.join(','));
         for (final tier in tierList) {
           field('ticket_type_mode[]', tier);
@@ -684,24 +675,8 @@ class _CreateEventSheetState extends State<CreateEventSheet> {
                       ),
                     ),
                   ] else ...[
-                    _label('Event capacity bracket *'),
-                    DropdownButtonFormField<String>(
-                      initialValue: _capacityTier,
-                      isExpanded: true,
-                      decoration: const InputDecoration(),
-                      items: const [
-                        DropdownMenuItem(value: '0-100', child: Text('0-100 attendees - NGN 1,000')),
-                        DropdownMenuItem(value: '101-250', child: Text('101-250 attendees - NGN 1,500')),
-                        DropdownMenuItem(value: '251-500', child: Text('251-500 attendees - NGN 2,000')),
-                        DropdownMenuItem(value: '501-1000', child: Text('501-1,000 attendees - NGN 2,500')),
-                        DropdownMenuItem(value: '1001-unlimited', child: Text('1,001+ attendees - NGN 3,000')),
-                      ],
-                      onChanged: (value) =>
-                          setState(() => _capacityTier = value ?? '0-100'),
-                    ),
-                    const SizedBox(height: 8),
                     Text(
-                      'Listing fee: NGN ${_listingFees[_capacityTier] ?? 1000}. Combined ticket quantities must fit this bracket.',
+                      '$_totalAttendees attendees · Listing fee: NGN $_listingFee',
                       style: const TextStyle(
                         fontSize: 12,
                         color: AppTheme.textMuted,
@@ -724,10 +699,14 @@ class _CreateEventSheetState extends State<CreateEventSheet> {
                                   if (!_tiers.remove(tier)) _tiers.add(tier);
                                 }),
                                 child: Container(
-                                  padding: const EdgeInsets.symmetric(vertical: 12),
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 12,
+                                  ),
                                   decoration: BoxDecoration(
                                     color: _tiers.contains(tier)
-                                        ? AppTheme.brandRed.withValues(alpha: 0.06)
+                                        ? AppTheme.brandRed.withValues(
+                                            alpha: 0.06,
+                                          )
                                         : Colors.white,
                                     borderRadius: BorderRadius.circular(12),
                                     border: Border.all(
@@ -773,7 +752,10 @@ class _CreateEventSheetState extends State<CreateEventSheet> {
                               flex: 3,
                               child: TextFormField(
                                 controller: _priceCtrl(tier),
-                                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                      decimal: true,
+                                    ),
                                 decoration: InputDecoration(
                                   labelText: '${_tierLabel(tier)} price (NGN)',
                                   hintText: 'e.g. 5000',
@@ -786,6 +768,7 @@ class _CreateEventSheetState extends State<CreateEventSheet> {
                               child: TextFormField(
                                 controller: _qtyCtrl(tier),
                                 keyboardType: TextInputType.number,
+                                onChanged: (_) => setState(() {}),
                                 decoration: const InputDecoration(
                                   labelText: 'Quantity *',
                                   hintText: 'Required',
@@ -804,14 +787,8 @@ class _CreateEventSheetState extends State<CreateEventSheet> {
                     isExpanded: true,
                     decoration: const InputDecoration(),
                     items: const [
-                      DropdownMenuItem(
-                        value: false,
-                        child: Text('🌐 Public'),
-                      ),
-                      DropdownMenuItem(
-                        value: true,
-                        child: Text('🔒 Private'),
-                      ),
+                      DropdownMenuItem(value: false, child: Text('🌐 Public')),
+                      DropdownMenuItem(value: true, child: Text('🔒 Private')),
                     ],
                     onChanged: (value) =>
                         setState(() => _privateEvent = value ?? false),
@@ -994,10 +971,7 @@ class _CreateEventSheetState extends State<CreateEventSheet> {
                   SizedBox(height: 8),
                   Text(
                     'Upload Banner *',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 13,
-                    ),
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
                   ),
                   SizedBox(height: 2),
                   Text(

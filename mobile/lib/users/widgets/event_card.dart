@@ -162,7 +162,11 @@ class EventCard extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800,
-                                color: EventUtils.isFree(event) ? AppTheme.success : AppTheme.primary),
+                                color: EventUtils.isFree(event)
+                                    ? AppTheme.success
+                                    : EventUtils.isAdsOnly(event)
+                                    ? AppTheme.textMuted
+                                    : AppTheme.primary),
                           ),
                         ),
                         Container(

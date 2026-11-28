@@ -247,6 +247,11 @@ try {
     $visibility = $_POST['visibility'] ?? 'all states';
     $event_visibility = $_POST['event_visibility'] ?? 'public'; // public or private
     $price = !empty($_POST['price']) ? floatval($_POST['price']) : 0.00;
+    $listing_type = strtolower(trim((string)($_POST['listing_type'] ?? 'ticketed'))) === 'ads_only'
+        ? 'ads_only'
+        : 'ticketed';
+    $capacity_tier = $_POST['capacity_tier'] ?? null;
+    $listing_fee_amount = max(0, (float)($_POST['listing_fee_amount'] ?? 0));
 
     // ── Parse per-state locations JSON ───────────────────────────────────────
     $locations_json = null;
@@ -321,6 +326,15 @@ try {
     $vip_quantity = !empty($_POST['vip_quantity']) ? intval($_POST['vip_quantity']) : null;
     $premium_quantity = !empty($_POST['premium_quantity']) ? intval($_POST['premium_quantity']) : null;
 
+    if ($listing_type === 'ads_only') {
+        $price = 0;
+        $ticket_type_mode = 'all';
+        $regular_price = $vip_price = $premium_price = 0;
+        $regular_quantity = $vip_quantity = $premium_quantity = null;
+        $capacity_tier = null;
+        $listing_fee_amount = 500;
+    }
+
     // Handle 'all' mode logic — if 'all' is one of the selected types, apply $price to all tiers
     if ($ticket_type_mode === 'all' || str_contains($ticket_type_mode, 'all')) {
         $regular_price = floatval($price);
@@ -352,7 +366,9 @@ try {
 
     // Compute ticket_count and total_tickets from submitted quantities
     $total_tickets = null;
-    if (!empty($_POST['max_capacity'])) {
+    if ($listing_type === 'ads_only') {
+        $total_tickets = null;
+    } elseif (!empty($_POST['max_capacity'])) {
         $total_tickets = intval($_POST['max_capacity']);
     } else {
         $total_tickets = ($regular_quantity ?? 0) + ($vip_quantity ?? 0) + ($premium_quantity ?? 0);
@@ -558,6 +574,9 @@ try {
         'vip_quantity' => $vip_quantity,
         'premium_quantity' => $premium_quantity,
         'ticket_type_mode' => $ticket_type_mode,
+        'listing_type' => $listing_type,
+        'capacity_tier' => $capacity_tier,
+        'listing_fee_amount' => $listing_fee_amount,
         'is_free' => $is_free,
         'google_calendar_event_id' => $google_event_id,
         'google_calendar_status' => $google_event_id ? 'scheduled' : 'pending'

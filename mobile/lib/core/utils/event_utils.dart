@@ -171,6 +171,8 @@ class EventUtils {
   /// expanded fields, so this must too — otherwise every tiered paid event with
   /// `price = 0` in the legacy column is wrongly shown as FREE.
   static String formatPrice(EventModel event) {
+    if (isAdsOnly(event)) return 'Advertisement';
+
     final tiers = activeTiers(event);
     final configuredModes = (event.ticketTypeMode ?? 'all')
         .split(',')
@@ -207,6 +209,8 @@ class EventUtils {
 
   /// True when the event charges nothing across every active tier.
   static bool isFree(EventModel event) {
+    if (isAdsOnly(event)) return false;
+
     final modes = activeTiers(event);
     if (modes.any((tier) => basePriceForTier(event, tier) > 0) ||
         event.price > 0) {
@@ -221,7 +225,10 @@ class EventUtils {
 
   /// Passed events cannot be bought into and offer no share/favorite affordances.
   static bool canBuyTickets(EventModel event) =>
-      !isPassed(event) && !event.isSoldOut;
+      !isAdsOnly(event) && !isPassed(event) && !event.isSoldOut;
+
+  static bool isAdsOnly(EventModel event) =>
+      event.listingType?.trim().toLowerCase() == 'ads_only';
 
   /// The web shows the tier picker only when the organizer enabled MORE THAN
   /// ONE specific tier — `all` means the legacy single price, so no picker.
