@@ -8,6 +8,7 @@
 header('Content-Type: application/json');
 require_once '../../config/database.php';
 require_once '../../includes/middleware/auth.php';
+require_once '../../includes/helpers/client-onboarding.php';
 
 // Unified admin middleware (consistent with other admin APIs)
 $admin_id = checkAuth('admin');
@@ -28,6 +29,34 @@ if (!$client_id || !in_array($status, [0, 1], true)) {
 
 try {
     $verification_status = $status ? 'verified' : 'rejected';
+
+    // A new client must complete the profile and identity KYC before admin approval.
+    if ($status) {
+        $onboardingStmt = $pdo->prepare("SELECT id, admin_status, verification_status FROM clients WHERE id = ? AND deleted_at IS NULL");
+        $onboardingStmt->execute([$client_id]);
+        $onboardingClientId = $onboardingStmt->fetchColumn();
+        if (!$onboardingClientId) {
+            http_response_code(404);
+            echo json_encode(['success' => false, 'message' => 'Client not found or has been deleted.']);
+            exit;
+        }
+        $onboardingRow = $pdo->prepare("SELECT admin_status, verification_status FROM clients WHERE id = ? LIMIT 1");
+        $onboardingRow->execute([$onboardingClientId]);
+        $priorApproval = $onboardingRow->fetch(PDO::FETCH_ASSOC) ?: [];
+        $alreadyApproved = ($priorApproval['admin_status'] ?? '') === 'approved'
+            && ($priorApproval['verification_status'] ?? '') === 'verified';
+        $onboarding = getClientOnboardingStatus($pdo, (int) $onboardingClientId);
+        if (!$alreadyApproved && (!$onboarding['profile_complete'] || !$onboarding['kyc_complete'])) {
+            http_response_code(422);
+            echo json_encode([
+                'success' => false,
+                'code' => 'CLIENT_PROFILE_KYC_INCOMPLETE',
+                'message' => 'Cannot approve this client until the profile and KYC requirements are complete.',
+                'onboarding' => $onboarding,
+            ]);
+            exit;
+        }
+    }
 
     // 1. If approving, check that client has Paystack connected (v2 model) or has a valid secret key
     if ($status) {

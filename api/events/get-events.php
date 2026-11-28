@@ -479,6 +479,15 @@ try {
             $meta = json_decode($ev['metadata'], true);
             if (is_array($meta)) $ev = array_merge($ev, $meta);
         }
+        // MOBILE_ADS_ONLY_PRESENTATION_V1: expose explicit display/action flags.
+        // Keep numeric price fields unchanged for backwards compatibility.
+        $isAdsOnly = (($ev['listing_type'] ?? '') === 'ads_only');
+        $ev['is_ads_only'] = $isAdsOnly;
+        $ev['price_display_text'] = $isAdsOnly ? 'Advertisement' : null;
+        $ev['price_label'] = $isAdsOnly ? 'Advertisement' : 'Ticket Price';
+        $ev['can_purchase_tickets'] = !$isAdsOnly;
+        $ev['show_get_ticket_button'] = !$isAdsOnly;
+        $ev['show_get_for_someone_else_button'] = !$isAdsOnly;
         $capacity = [];
         $remaining = [];
         $used = $tierCounts[(int) ($ev['id'] ?? 0)] ?? [];

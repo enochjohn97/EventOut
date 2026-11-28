@@ -39,6 +39,7 @@ if (session_status() !== PHP_SESSION_ACTIVE && session_name() !== $sessionName) 
 header('Content-Type: application/json');
 
 require_once __DIR__ . '/../../config/database.php';
+require_once __DIR__ . '/../../includes/helpers/client-onboarding.php';
 require_once __DIR__ . '/../../server/config.php';
 require_once __DIR__ . '/../../includes/helpers/entity-resolver.php';
 
@@ -321,11 +322,16 @@ try {
             $stmtProfile->execute([$profileId]);
             $freshProfile = $stmtProfile->fetch(PDO::FETCH_ASSOC) ?: [];
         }
+        $clientOnboarding = null;
+        if ($userRole === 'client' && $profileId) {
+            $clientOnboarding = getClientOnboardingStatus($pdo, (int) $profileId);
+        }
 
         echo json_encode([
             'success' => true,
             'next_step' => 'complete',
-            'message' => 'Login successful',
+            'message' => ($clientOnboarding && !$clientOnboarding['can_create_events']) ? $clientOnboarding['notice'] : 'Login successful',
+            'onboarding' => $clientOnboarding,
             'role' => $userRole,
             'redirect' => $redirect,
             'user' => [
@@ -341,6 +347,9 @@ try {
                 'state' => $freshProfile['state'] ?? $user['state'] ?? null,
                 'country' => $freshProfile['country'] ?? $user['country'] ?? null,
                 'role' => $userRole,
+                'verification_status' => $freshProfile['verification_status'] ?? null,
+                'admin_status' => $freshProfile['admin_status'] ?? null,
+                'onboarding' => $clientOnboarding,
                 'custom_id' => $freshProfile['custom_id'] ?? $user['custom_id'] ?? null,
                 'bvn' => $freshProfile['bvn'] ?? $user['bvn'] ?? null,
                 'bvn_verified' => (int)(json_decode($freshProfile['metadata'] ?? '{}', true)['bvn_verified'] ?? 0),

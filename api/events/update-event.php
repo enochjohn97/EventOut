@@ -8,6 +8,7 @@
 header('Content-Type: application/json');
 require_once '../../config/database.php';
 require_once '../../includes/middleware/auth.php';
+require_once '../../includes/helpers/client-onboarding.php';
 require_once '../utils/notification-helper.php';
 
 /**
@@ -100,6 +101,10 @@ if ($portal === 'client') {
         echo json_encode(['success' => false, 'message' => 'Unauthorized']);
         exit;
     }
+}
+
+if ($role === 'client') {
+    requireApprovedClientForEvents($pdo, (int) $user_id);
 }
 
 $event_id = $_POST['event_id'] ?? null;

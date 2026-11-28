@@ -8,6 +8,7 @@ error_reporting(0); // Suppress warnings for clean JSON output
 ini_set('display_errors', 0);
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../includes/helpers/entity-resolver.php';
+require_once __DIR__ . '/../../includes/helpers/client-onboarding.php';
 
 // Polyfill for getallheaders() - required for InfinityFree and some shared hosting
 if (!function_exists('getallheaders')) {
@@ -240,8 +241,15 @@ try {
         session_write_close();
     }
 
+    $clientOnboarding = null;
+    if (strtolower($account['role']) === 'client') {
+        $clientOnboarding = getClientOnboardingStatus($pdo, (int) ($user['profile_id'] ?? $user_id));
+    }
+
     echo json_encode([
         'success' => true,
+        'message' => ($clientOnboarding && !$clientOnboarding['can_create_events']) ? $clientOnboarding['notice'] : 'Session valid',
+        'onboarding' => $clientOnboarding,
         'user' => [
             'id'            => $user['id'],
             'profile_id'    => $user['profile_id'] ?? $user_id,
@@ -249,6 +257,9 @@ try {
             'email'         => $user['email'],
             'phone'         => $user['phone'] ?? null,
             'role'          => $user['role'],
+            'verification_status' => $user['verification_status'] ?? null,
+            'admin_status' => $clientOnboarding['admin_status'] ?? null,
+            'onboarding' => $clientOnboarding,
             'dob'           => $user['dob'] ?? null,
             'gender'        => $user['gender'] ?? null,
             'country'       => $user['country'] ?? null,

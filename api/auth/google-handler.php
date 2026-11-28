@@ -20,6 +20,7 @@ set_error_handler(function($severity, $message, $file, $line) {
 });
 
 require_once __DIR__ . '/../../config/database.php';
+require_once __DIR__ . '/../../includes/helpers/client-onboarding.php';
 require_once __DIR__ . '/../../includes/helpers/entity-resolver.php';
 require_once __DIR__ . '/../utils/id-generator.php';
 
@@ -68,6 +69,27 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
             $requestedIntent = substr($state, 7) === 'client' ? 'client' : 'user';
         }
 
+        // App-initiated flow: return the outcome through the app's deep link instead
+        // of rendering JSON in the browser. Buffered so every exit path (including the
+        // global exception handler) is converted into one redirect.
+        if ($oauthMobile) {
+            ob_start();
+            register_shutdown_function(static function (): void {
+                $body = (string) ob_get_clean();
+                $json = json_decode($body, true);
+                $query = [];
+                if (is_array($json) && ($json['success'] ?? false) === true && !empty($json['token'])) {
+                    $query['token'] = (string) $json['token'];
+                } else {
+                    $query['error'] = is_array($json)
+                        ? (string) ($json['message'] ?? 'Google sign-in failed.')
+                        : 'Google sign-in failed.';
+                }
+                header('Location: eventout://auth?' . http_build_query($query));
+                http_response_code(302);
+            });
+        }
+
         $ch = curl_init('https://oauth2.googleapis.com/token');
         curl_setopt_array($ch, [
             CURLOPT_POST => true,
@@ -110,27 +132,6 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
         header('Location: ' . $authUrl);
         exit;
     }
-}
-
-// App-initiated flow: return the outcome through the app's deep link instead
-// of rendering JSON in the browser. Buffered so every exit path (including the
-// global exception handler) is converted into one redirect.
-if ($oauthMobile) {
-    ob_start();
-    register_shutdown_function(static function (): void {
-        $body = (string) ob_get_clean();
-        $json = json_decode($body, true);
-        $query = [];
-        if (is_array($json) && ($json['success'] ?? false) === true && !empty($json['token'])) {
-            $query['token'] = (string) $json['token'];
-        } else {
-            $query['error'] = is_array($json)
-                ? (string) ($json['message'] ?? 'Google sign-in failed.')
-                : 'Google sign-in failed.';
-        }
-        header('Location: eventout://auth?' . http_build_query($query));
-        http_response_code(302);
-    });
 }
 
 if (!isset($data['credential']) || empty($data['credential'])) {
@@ -521,13 +522,27 @@ try {
         $redirect = '/client/dashboard.html';
     }
 
+    $clientOnboarding = null;
+    $clientProfileId = null;
+    if ($userRole === 'client') {
+        $clientProfileStmt = $pdo->prepare("SELECT id FROM clients WHERE client_auth_id = ? AND deleted_at IS NULL LIMIT 1");
+        $clientProfileStmt->execute([$user['id']]);
+        $clientProfileId = $clientProfileStmt->fetchColumn();
+        if ($clientProfileId) $clientOnboarding = getClientOnboardingStatus($pdo, (int) $clientProfileId);
+    }
+
     echo json_encode([
         'success' => true,
-        'message' => 'Signed in with Google',
+        'message' => ($clientOnboarding && !$clientOnboarding['can_create_events']) ? $clientOnboarding['notice'] : 'Signed in with Google',
+        'onboarding' => $clientOnboarding,
         'token' => $token,
         'redirect' => $redirect,
         'user' => [
             'id' => $user['id'],
+            'profile_id' => $clientProfileId,
+            'verification_status' => $user['verification_status'] ?? null,
+            'admin_status' => $user['admin_status'] ?? null,
+            'onboarding' => $clientOnboarding,
             'name' => $user['name'],
             'email' => $user['email'],
             'phone' => $user['phone'] ?? null,

@@ -11,10 +11,14 @@ ob_start();
 header('Content-Type: application/json');
 require_once '../../config/database.php';
 require_once '../../includes/middleware/auth.php';
+require_once '../../includes/helpers/client-onboarding.php';
 
 // Check authentication
 $user_id = clientMiddleware();
 $role = $_SESSION['role'] ?? 'client';
+if ($role !== 'admin') {
+    requireApprovedClientForEvents($pdo, (int) $user_id);
+}
 
 $data = json_decode(file_get_contents("php://input"), true);
 $event_id = $data['event_id'] ?? null;

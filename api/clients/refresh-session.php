@@ -17,6 +17,7 @@ header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
 
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../includes/middleware/auth.php';
+require_once __DIR__ . '/../../includes/helpers/client-onboarding.php';
 
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     http_response_code(204);
@@ -83,6 +84,7 @@ try {
         exit;
     }
 
+    $onboarding = getClientOnboardingStatus($pdo, (int) $client['id']);
     $token = bin2hex(random_bytes(32));
 
     $pdo->beginTransaction();
@@ -105,7 +107,8 @@ try {
 
     echo json_encode([
         'success' => true,
-        'message' => 'Session refreshed',
+        'message' => $onboarding['can_create_events'] ? 'Session refreshed' : $onboarding['notice'],
+        'onboarding' => $onboarding,
         'token' => $token,
         'user' => [
             'id' => (int) $auth_id,
@@ -125,6 +128,8 @@ try {
             'gender' => $client['gender'] ?? null,
             'custom_id' => $client['custom_id'] ?? null,
             'verification_status' => $client['verification_status'] ?? null,
+            'admin_status' => $onboarding['admin_status'],
+            'onboarding' => $onboarding,
             'profile_pic' => $profilePic,
             'profile_image' => $profilePic,
             'role' => 'client',

@@ -11,6 +11,7 @@ require_once '../../config/env-loader.php';
 require_once '../utils/notification-helper.php';
 
 require_once '../../includes/middleware/auth.php';
+require_once '../../includes/helpers/client-onboarding.php';
 require_once '../../includes/helpers/email-helper.php'; // Included to ensure autoloader guard is active globally
 require_once '../utils/notification-helper.php';
 
@@ -137,11 +138,7 @@ try {
         throw new Exception("Client profile not found for this account.");
     }
 
-    if ($client_data['verification_status'] !== 'verified') {
-        http_response_code(403);
-        echo json_encode(['success' => false, 'message' => 'Unauthorized: Your account must be verified by an administrator before you can create events.']);
-        exit;
-    }
+    requireApprovedClientForEvents($pdo, (int) $client_data['id']);
 
     $real_client_id = $client_data['id'];
     $raw_client_name = $client_data['name'] ?? 'client';
@@ -521,8 +518,14 @@ try {
         'Taraba' => ['lat' => 7.8927, 'lng' => 10.7423], 'Yobe' => ['lat' => 12.2939, 'lng' => 11.4390], 
         'Zamfara' => ['lat' => 12.1222, 'lng' => 6.2236]
     ];
-    $latitude = isset($state_centroids[$state]) ? floatval($state_centroids[$state]['lat']) : 0.0;
-    $longitude = isset($state_centroids[$state]) ? floatval($state_centroids[$state]['lng']) : 0.0;
+    // Multi-state events store comma-separated states. Resolve coordinates
+    // from the first selected state instead of looking up the entire list
+    // (which would always fall back to 0,0).
+    $coordinate_state = trim(explode(',', (string) $state)[0] ?? '');
+    $latitude = isset($state_centroids[$coordinate_state])
+        ? (float) $state_centroids[$coordinate_state]['lat'] : 0.0;
+    $longitude = isset($state_centroids[$coordinate_state])
+        ? (float) $state_centroids[$coordinate_state]['lng'] : 0.0;
 
     // Date cap: event_date must be within 365 days from today
     if (!empty($event_date) && strtotime($event_date) > strtotime('+365 days')) {
