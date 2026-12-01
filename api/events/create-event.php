@@ -848,6 +848,21 @@ try {
     // Email delivery is best-effort and must not turn a successful create into a 500.
     if ($status === 'published' && !$is_private) {
         try {
+            // Confirm the organizer directly as well as notifying attendees.
+            $organizerStmt = $pdo->prepare("SELECT name, email FROM clients WHERE id = ? LIMIT 1");
+            $organizerStmt->execute([$client_id]);
+            $organizer = $organizerStmt->fetch(PDO::FETCH_ASSOC);
+            if ($organizer && !empty($organizer['email'])) {
+                $safeOrganizer = htmlspecialchars((string) ($organizer['name'] ?? 'Client'), ENT_QUOTES, 'UTF-8');
+                $safeEventName = htmlspecialchars((string) $event_name, ENT_QUOTES, 'UTF-8');
+                $organizerBody = EmailHelper::brandEmailHeaderHtml('20px')
+                    . "<div style='font-family:Arial,sans-serif;max-width:600px;margin:auto;padding:20px;'><h2>Your event is now published</h2><p>Hi {$safeOrganizer},</p><p><strong>{$safeEventName}</strong> is now live on EventOut.</p></div>";
+                $organizerResult = EmailHelper::sendEmail($organizer['email'], "Your Event Is Now Published: {$event_name}", $organizerBody);
+                if (empty($organizerResult['success'])) {
+                    error_log('[CreateEvent] Organizer publish email failed for event ' . $event_id . ': ' . ($organizerResult['message'] ?? 'unknown error'));
+                }
+            }
+
             // Every stored user email gets the alert — login state is irrelevant.
             $usersStmt = $pdo->prepare("SELECT u.id, u.name, a.email FROM users u JOIN auth_accounts a ON a.id = u.user_auth_id WHERE a.email IS NOT NULL AND a.email <> ''");
             $usersStmt->execute();

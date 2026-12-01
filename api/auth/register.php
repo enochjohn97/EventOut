@@ -157,6 +157,44 @@ try {
 
     $hashedPassword = password_hash($password, PASSWORD_DEFAULT);
 
+    // New client accounts must verify email ownership before a profile is
+    // created. Web and mobile use this same API and complete via
+    // /auth/verify-otp with intent=registration_verify.
+    if ($role === 'client') {
+        require_once __DIR__ . '/../../includes/helpers/email-helper.php';
+        $registrationOtp = sprintf('%06d', random_int(0, 999999));
+        $_SESSION['pending_registration'] = [
+            'email' => $email,
+            'password' => $hashedPassword,
+            'role' => 'client',
+            'name' => $name,
+            'business_name' => $business_name,
+            'otp' => $registrationOtp,
+            'expires_at' => time() + 600,
+        ];
+        session_write_close();
+
+        $mailResult = EmailHelper::sendVerificationOTP(
+            $email,
+            $name,
+            $registrationOtp,
+            'verify your new EventOut client account',
+            10
+        );
+        if (empty($mailResult['success'])) {
+            error_log('[REGISTER] Client verification email failed for ' . $email . ': ' . ($mailResult['message'] ?? 'unknown mail error'));
+            sendJsonResponse(false, 'We could not deliver your verification code. Please try again shortly.', 503);
+        }
+
+        sendJsonResponse(true, 'A verification code has been sent to your email. Enter it to complete your client registration.', 200, [
+            'otp_required' => true,
+            'next_step' => 'otp_verification',
+            'intent' => 'registration_verify',
+            'email' => $email,
+            'expires_in_minutes' => 10
+        ]);
+    }
+
     $pdo->beginTransaction();
 
     // 1. Insert into auth_accounts

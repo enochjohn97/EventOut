@@ -43,7 +43,7 @@ try {
     $resolved_client_id = $user_id;
 
     // Get event details with client auth id - Scoped to client
-    $sql = "SELECT e.*, c.client_auth_id 
+    $sql = "SELECT e.*, c.client_auth_id, c.email AS client_email, c.name AS client_name
             FROM events e 
             JOIN clients c ON e.client_id = c.id 
             WHERE e.id = ?";
@@ -189,12 +189,30 @@ try {
     // Send notifications (non-critical — errors are logged but never roll back the publish)
     try {
         require_once '../utils/notification-helper.php';
+        require_once __DIR__ . '/../../includes/helpers/email-helper.php';
 
         $message = "Your event '{$event['event_name']}' has been published and is now live!";
         $auth_id = $_SESSION['auth_id'] ?? null;
         $client_auth_id = $event['client_auth_id'];
 
         createNotification($client_auth_id, $message, 'event_published', $auth_id, 'client', ($role === 'admin' ? 'admin' : 'client'));
+
+        // Send the organizer a direct email as well as the in-app notification.
+        if (!empty($event['client_email'])) {
+            require_once __DIR__ . '/../../includes/helpers/email-helper.php';
+            $clientSubject = "Your Event Is Now Published: {$event['event_name']}";
+            $clientName = htmlspecialchars((string) ($event['client_name'] ?? 'Client'), ENT_QUOTES, 'UTF-8');
+            $safeEventName = htmlspecialchars((string) $event['event_name'], ENT_QUOTES, 'UTF-8');
+            $clientBody = EmailHelper::brandEmailHeaderHtml('20px')
+                . "<div style='font-family:Arial,sans-serif;max-width:600px;margin:auto;padding:20px;'>"
+                . "<h2>Your event is now live</h2><p>Hi {$clientName},</p>"
+                . "<p><strong>{$safeEventName}</strong> has been published successfully on EventOut.</p>"
+                . "<p>Your event is now available according to its visibility settings.</p></div>";
+            $clientMailResult = EmailHelper::sendEmail($event['client_email'], $clientSubject, $clientBody);
+            if (empty($clientMailResult['success'])) {
+                error_log('[Publish Event] Organizer email failed for event ' . $event_id . ': ' . ($clientMailResult['message'] ?? 'unknown error'));
+            }
+        }
 
         // Notify Admin
         $admin_id = getAdminUserId();

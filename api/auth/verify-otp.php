@@ -248,7 +248,7 @@ try {
 
             // Create auth_account
             $username = explode('@', $email)[0] . '_' . substr(bin2hex(random_bytes(2)), 0, 4);
-            $stmt = $pdo->prepare("INSERT INTO auth_accounts (email, password, role, auth_provider, is_active, username) VALUES (?, ?, ?, 'local', 1, ?)");
+            $stmt = $pdo->prepare("INSERT INTO auth_accounts (email, password, role, auth_provider, is_active, username, email_verified_at) VALUES (?, ?, ?, 'local', 1, ?, NOW())");
             $stmt->execute([$email, $hashedPassword, $role, $username]);
             $auth_id = $pdo->lastInsertId();
 

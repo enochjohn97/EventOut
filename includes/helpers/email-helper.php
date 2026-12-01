@@ -138,68 +138,78 @@ class EmailHelper
             return ['success' => false, 'message' => 'Email delivery failed via native mail()'];
         }
 
-        $mail = new \PHPMailer\PHPMailer\PHPMailer(true);
+        // Retry transient SMTP disconnects with a fresh PHPMailer instance.
+        // Each attempt rebuilds recipients/attachments so PHPMailer cleanup
+        // after a failed send cannot silently drop the next attempt's payload.
+        $lastError = 'Unknown SMTP delivery error';
+        for ($attempt = 1; $attempt <= 3; $attempt++) {
+            $mail = new \PHPMailer\PHPMailer\PHPMailer(true);
+            try {
+                $mail->isSMTP();
+                $mail->Host = SMTP_HOST;
+                $mail->SMTPAuth = true;
+                $mail->Username = SMTP_USER;
+                $mail->Password = SMTP_PASS;
+                $mail->SMTPSecure = SMTP_SECURE;
+                $mail->Port = (int) SMTP_PORT;
+                $mail->SMTPAutoTLS = true;
+                $mail->Timeout = 20;
+                $mail->Timelimit = 30;
+                $mail->SMTPDebug = 0;
+                $mail->Debugoutput = null;
+                $mail->CharSet = 'UTF-8';
+                $mail->SMTPKeepAlive = false;
 
-        try {
-            $mail->isSMTP();
-            $mail->Host = SMTP_HOST;
-            $mail->SMTPAuth = true;
-            $mail->Username = SMTP_USER;
-            $mail->Password = SMTP_PASS;
-            $mail->SMTPSecure = SMTP_SECURE;
-            $mail->Port = (int) SMTP_PORT;
-            $mail->Timeout = 15;
-            $mail->SMTPDebug = 0;
-            $mail->Debugoutput = null;
-            $mail->CharSet = 'UTF-8';
-
-            $mail->setFrom(EMAIL_FROM, EMAIL_FROM_NAME);
-            $mail->addReplyTo($_ENV['MAIL_REPLY_TO'] ?? EMAIL_FROM, EMAIL_FROM_NAME);
-            $mail->addAddress($to);
-
-            foreach ($attachments as $filePath) {
-                $filePath = trim((string) $filePath);
-                if ($filePath !== '' && file_exists($filePath) && filesize($filePath) > 0) {
-                    $mail->addAttachment($filePath);
+                $fromName = trim((string) EMAIL_FROM_NAME) !== '' ? EMAIL_FROM_NAME : 'EventOut';
+                $replyTo = trim((string) ($_ENV['MAIL_REPLY_TO'] ?? ''));
+                if ($replyTo === '' || !filter_var($replyTo, FILTER_VALIDATE_EMAIL)) {
+                    $replyTo = EMAIL_FROM;
                 }
-            }
+                $mail->setFrom(EMAIL_FROM, $fromName);
+                $mail->addReplyTo($replyTo, $fromName);
+                $mail->addAddress($to);
 
-            if (is_array($embeddedImages)) {
+                foreach ($attachments as $filePath) {
+                    $filePath = trim((string) $filePath);
+                    if ($filePath !== '' && file_exists($filePath) && filesize($filePath) > 0) {
+                        $mail->addAttachment($filePath);
+                    }
+                }
+
                 foreach ($embeddedImages as $img) {
                     $path = $img['path'] ?? '';
                     if ($path !== '' && file_exists($path)) {
                         $mail->addEmbeddedImage($path, $img['cid'] ?? '', $img['name'] ?? '');
                     }
                 }
+
+                $mail->isHTML(true);
+                $mail->Subject = $subject;
+                $mail->Body = $body;
+                if ($altBody !== '') {
+                    $mail->AltBody = $altBody;
+                } else {
+                    $cleanBody = preg_replace('/<(style|head|script)\b[^>]*>.*?<\/\1>/is', '', $body);
+                    $mail->AltBody = trim(html_entity_decode(strip_tags($cleanBody), ENT_QUOTES, 'UTF-8'));
+                }
+
+                if (@$mail->send()) {
+                    error_log("[EmailHelper] Sent (SMTP attempt {$attempt}/3) to {$to} | {$subject}");
+                    return ['success' => true, 'message' => 'Email sent successfully'];
+                }
+                $lastError = (string) $mail->ErrorInfo;
+            } catch (\Throwable $ex) {
+                $lastError = $ex->getMessage();
             }
 
-            $mail->isHTML(true);
-            $mail->Subject = $subject;
-            $mail->Body = $body;
-            if ($altBody !== '') {
-                $mail->AltBody = $altBody;
-            } else {
-                $cleanBody = preg_replace('/<(style|head|script)\b[^>]*>.*?<\/\1>/is', '', $body);
-                $mail->AltBody = trim(html_entity_decode(strip_tags($cleanBody), ENT_QUOTES, 'UTF-8'));
+            if ($attempt < 3) {
+                error_log("[EmailHelper] SMTP attempt {$attempt}/3 failed for {$to}; retrying: {$lastError}");
+                usleep(500000 * $attempt);
             }
-
-            $sent = @$mail->send();
-
-            if ($sent) {
-                error_log("[EmailHelper] Sent (SMTP) → {$to} | {$subject}");
-                return ['success' => true, 'message' => 'Email sent successfully'];
-            }
-
-            error_log("[EmailHelper] Send failed (SMTP) → {$to}: " . $mail->ErrorInfo);
-            return ['success' => false, 'message' => 'Email delivery failed: ' . $mail->ErrorInfo];
-
-        } catch (\PHPMailer\PHPMailer\Exception $ex) {
-            error_log("[EmailHelper] Mailer error → {$to}: " . $ex->getMessage());
-            return ['success' => false, 'message' => 'Email delivery failed: ' . $ex->getMessage()];
-        } catch (\Throwable $ex) {
-            error_log("[EmailHelper] Critical error → {$to}: " . $ex->getMessage());
-            return ['success' => false, 'message' => 'Email service encountered a critical error.'];
         }
+
+        error_log("[EmailHelper] SMTP delivery failed after 3 attempts for {$to}: {$lastError}");
+        return ['success' => false, 'message' => 'Email delivery failed after 3 attempts: ' . $lastError];
     }
 
     // ── Legacy simple ticket sender ───────────────────────────────────────────

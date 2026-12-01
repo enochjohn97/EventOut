@@ -35,7 +35,7 @@ try {
     $pdo = getPDO();
 
     $stmt = $pdo->prepare("
-        SELECT e.*, c.name as organizer_name, c.client_auth_id
+        SELECT e.*, c.name as organizer_name, c.client_auth_id, c.email AS organizer_email
         FROM events e
         JOIN clients c ON e.client_id = c.id
         WHERE e.status = 'published'
@@ -76,6 +76,16 @@ try {
                             ['event_id' => (int) $event['id']]
                         );
                     }
+                    if (!empty($event['organizer_email'])) {
+                        $safeName = htmlspecialchars((string) ($event['organizer_name'] ?? 'Client'), ENT_QUOTES, 'UTF-8');
+                        $safeEvent = htmlspecialchars((string) $event['event_name'], ENT_QUOTES, 'UTF-8');
+                        $publishedBody = EmailHelper::brandEmailHeaderHtml('20px')
+                            . "<div style='font-family:Arial,sans-serif;max-width:600px;margin:auto;padding:20px;'><h2>Your event is now live</h2><p>Hi {$safeName},</p><p><strong>{$safeEvent}</strong> has been published at its scheduled time.</p></div>";
+                        $publishedMail = EmailHelper::sendEmail($event['organizer_email'], "Your Event Is Now Published: {$event['event_name']}", $publishedBody);
+                        if (empty($publishedMail['success'])) {
+                            error_log('[Cron] Scheduled-publish email failed for event ' . $event['id'] . ': ' . ($publishedMail['message'] ?? 'unknown error'));
+                        }
+                    }
                 }
             } catch (Exception $schedEx) {
                 error_log('[Cron] Bad scheduled_publish_time for event ' . $event['id'] . ': ' . $schedEx->getMessage());
@@ -105,6 +115,7 @@ try {
         $earliestTime = strtotime($event['event_date'] . ' ' . ($event['event_time'] ?? '00:00:00'));
         $earliestDiff = ($earliestTime - $now) / 60.0;
         $adminClientNotified = isset($metadata['admin_client_starting_notified']);
+        $organizerEmailAttempted = false;
 
         if (!$adminClientNotified && $earliestDiff <= 60 && $earliestDiff >= -40) {
             $clientAuthId = $event['client_auth_id'] ?? null;
@@ -113,6 +124,19 @@ try {
 
             if ($clientAuthId) {
                 createNotification($clientAuthId, $startingMessage, 'event_reminder', null, 'client', 'system', ['event_id' => $eventId]);
+                if (!empty($event['organizer_email'])) {
+                    $safeClient = htmlspecialchars((string) ($event['organizer_name'] ?? 'Client'), ENT_QUOTES, 'UTF-8');
+                    $safeEvent = htmlspecialchars((string) $eventName, ENT_QUOTES, 'UTF-8');
+                    $reminderBody = EmailHelper::brandEmailHeaderHtml('20px')
+                        . "<div style='font-family:Arial,sans-serif;max-width:600px;margin:auto;padding:20px;'><h2>Event Reminder</h2><p>Hi {$safeClient},</p><p>Your event <strong>{$safeEvent}</strong> is scheduled to start in about 30 minutes.</p></div>";
+                    $reminderMail = EmailHelper::sendEmail($event['organizer_email'], "Reminder: {$eventName} starts in 30 minutes", $reminderBody);
+                    $organizerEmailAttempted = true;
+                    if (!empty($reminderMail['success'])) {
+                        $metadata['organizer_starting_email_sent'] = true;
+                    } else {
+                        error_log('[Cron Reminder] Organizer email failed for event ' . $eventId . ': ' . ($reminderMail['message'] ?? 'unknown error'));
+                    }
+                }
             }
             if ($adminAuthId) {
                 createNotification($adminAuthId, $startingMessage, 'event_reminder', null, 'admin', 'system', ['event_id' => $eventId]);
@@ -122,6 +146,23 @@ try {
             $updateMetaStmt = $pdo->prepare("UPDATE events SET metadata = ? WHERE id = ?");
             $updateMetaStmt->execute([json_encode($metadata), $eventId]);
             echo "Sent starting notifications to Admin and Client for '{$eventName}'\n";
+        }
+
+        // Retry organizer reminder email independently of the in-app flag.
+        // A transient SMTP failure must not permanently consume this reminder.
+        if (!$organizerEmailAttempted && empty($metadata['organizer_starting_email_sent'])
+            && $earliestDiff <= 60 && $earliestDiff >= -40 && !empty($event['organizer_email'])) {
+            $safeClient = htmlspecialchars((string) ($event['organizer_name'] ?? 'Client'), ENT_QUOTES, 'UTF-8');
+            $safeEvent = htmlspecialchars((string) $eventName, ENT_QUOTES, 'UTF-8');
+            $retryBody = EmailHelper::brandEmailHeaderHtml('20px')
+                . "<div style='font-family:Arial,sans-serif;max-width:600px;margin:auto;padding:20px;'><h2>Event Reminder</h2><p>Hi {$safeClient},</p><p>Your event <strong>{$safeEvent}</strong> is scheduled to start in about 30 minutes.</p></div>";
+            $retryMail = EmailHelper::sendEmail($event['organizer_email'], "Reminder: {$eventName} starts in 30 minutes", $retryBody);
+            if (!empty($retryMail['success'])) {
+                $metadata['organizer_starting_email_sent'] = true;
+                $pdo->prepare("UPDATE events SET metadata = ? WHERE id = ?")->execute([json_encode($metadata), $eventId]);
+            } else {
+                error_log('[Cron Reminder] Organizer email retry failed for event ' . $eventId . ': ' . ($retryMail['message'] ?? 'unknown error'));
+            }
         }
 
         // 2b. Check and send Admin + Client "5 minutes before" notification.
@@ -280,6 +321,11 @@ try {
                         }
                     } catch (Throwable $emailEx) {
                         error_log("[Cron Reminder] Email EXCEPTION for ticket {$attendee['ticket_id']}: " . $emailEx->getMessage());
+                    }
+                    if (empty($emailResult['success'])) {
+                        // Do not mark this ticket as reminded or emit duplicate
+                        // secondary notifications; the next cron pass retries.
+                        continue;
                     }
 
                     // Send SMS — best effort. A transport/Brevo failure here must
