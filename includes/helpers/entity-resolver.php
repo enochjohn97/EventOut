@@ -95,9 +95,10 @@ function getAuthPolicy($role, $method, $user)
 
     // 2. Role-specific restrictions
     if ($role === 'admin') {
-        // Admin accounts must only use local password login
-        if ($method !== 'password') {
-            return ['allowed' => false, 'message' => 'Admin accounts must use password authentication.'];
+        // Existing admin accounts may use password login or a verified,
+        // email-matched Google identity linked by the Google handler.
+        if (!in_array($method, ['password', 'google'], true)) {
+            return ['allowed' => false, 'message' => 'This sign-in method is not available for admin accounts.'];
         }
         
         // Admin specific status check

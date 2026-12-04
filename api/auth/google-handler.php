@@ -286,10 +286,12 @@ try {
     if ($user) {
         $userRole = strtolower($user['role']);
 
-        // Block Admin Google Login
-        if ($userRole === 'admin') {
-            logSecurityEvent($user['id'], $email, 'login_failure', 'google', "Admin blocked from Google login.");
-            echo json_encode(['success' => false, 'message' => "Admin accounts are restricted to local authentication."]);
+        // Existing admins may use Google only when the verified Google email
+        // matches their pre-provisioned admin account. Never create admins here.
+        if ($userRole === 'admin' && !empty($user['provider_id']) && !hash_equals((string)$user['provider_id'], (string)$google_id)) {
+            logSecurityEvent($user['id'], $email, 'login_failure', 'google', 'Google identity does not match the linked admin identity.');
+            http_response_code(403);
+            echo json_encode(['success' => false, 'message' => 'This Google account is not linked to your admin account. Please use your linked account or contact support.']);
             exit;
         }
 
@@ -309,8 +311,8 @@ try {
         }
 
         // Update provider_id if not set or mismatched (safely update tracking)
-        if ($user['auth_provider'] === 'google' && (empty($user['provider_id']) || $user['provider_id'] !== $google_id)) {
-            $stmt = $pdo->prepare("UPDATE auth_accounts SET provider_id = ? WHERE id = ?");
+        if (($user['auth_provider'] === 'google' || $userRole === 'admin') && empty($user['provider_id'])) {
+            $stmt = $pdo->prepare("UPDATE auth_accounts SET provider_id = ? WHERE id = ? AND (provider_id IS NULL OR provider_id = '')");
             $stmt->execute([$google_id, $user['id']]);
         }
 
