@@ -516,11 +516,12 @@ try {
         }
     }
 
-    // Redirection logic
-    $redirect = '/index.html'; // Default for users
-    if ($userRole === 'admin') {
+    // Redirect according to the portal used to sign in, not the account role.
+    // Admins and clients using the public users homepage must remain there.
+    $redirect = '/index.html';
+    if ($intent !== 'user' && $userRole === 'admin') {
         $redirect = '/admin/dashboard.html';
-    } elseif ($userRole === 'client') {
+    } elseif ($intent !== 'user' && $userRole === 'client') {
         $redirect = '/client/dashboard.html';
     }
 

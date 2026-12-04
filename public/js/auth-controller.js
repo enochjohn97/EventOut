@@ -652,6 +652,15 @@ class AuthController {
    */
   handleRedirect(target) {
     const basePath = getBasePath();
+    const currentPath = window.location.pathname;
+    const isPublicHomepage = currentPath === "/" || currentPath === "/index.html";
+
+    // A login started on the public homepage must never be redirected into
+    // an admin/client dashboard because of account role or stale saved intent.
+    if (isPublicHomepage && this.getPortalIntent() === "user") {
+      if (window.storage) window.storage.remove("redirect_after_login");
+      target = "/index.html";
+    }
 
     // 1. Resolve Default Target if not provided
     if (!target) {
