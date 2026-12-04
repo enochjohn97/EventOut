@@ -92,10 +92,10 @@ try {
     $effectiveIntent = strtolower($intent);
 
     // Enforce role-specific portal entry
-    if ($userRole !== $effectiveIntent) {
+    // Shared user/mobile entry accepts any genuine role; the resolved DB role controls access.
+    if ($userRole !== $effectiveIntent && !($effectiveIntent === 'user' && in_array($userRole, ['admin', 'client'], true))) {
         logSecurityEvent($user['id'], $identity, 'login_failure', 'password', "Role mismatch: User is $userRole but tried as $effectiveIntent");
-        $targetPortal = ucfirst($userRole);
-        echo json_encode(['success' => false, 'message' => "Access denied. This is a $targetPortal account. Please use the appropriate portal."]);
+        echo json_encode(['success' => false, 'message' => 'This account cannot use this sign-in option. Please use the correct sign-in details.']);
         exit;
     }
 
@@ -174,15 +174,8 @@ try {
         $pdo->prepare("UPDATE auth_accounts SET failed_attempts = 0, last_login_at = NOW(), is_online = 1 WHERE id = ?")->execute([$user['id']]);
 
         // Update role-specific status when user logs in
-        if ($userRole === 'client') {
-            // Long-lived client token: the organizer phone app refreshes it
-            // silently, but it must survive longer than a single evening.
-            $expires_in = '+30 days';
-        } elseif ($userRole === 'admin') {
-            $expires_in = '+2 hours';
-        } else {
-            $expires_in = $remember_me ? '+30 days' : '+7 days'; 
-        }
+        // 30-day access-token lifetime for admin, client and user accounts.
+        $expires_in = '+30 days';
         $expires_at = date('Y-m-d H:i:s', strtotime($expires_in));
 
         // Generate a new access token

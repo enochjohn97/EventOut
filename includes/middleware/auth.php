@@ -267,10 +267,12 @@ function checkAuth($requiredRole = null)
         if (strpos($_SERVER['REQUEST_URI'], '/api/') !== false || (isset($_SERVER['HTTP_ACCEPT']) && strpos($_SERVER['HTTP_ACCEPT'], 'application/json') !== false)) {
             http_response_code(403);
             header('Content-Type: application/json');
-            $reason = !$userId ? 'Session expired or invalid token' : 'Insufficient permissions';
+            $reason = !$userId
+                ? 'Your session has expired. Please sign in again.'
+                : 'You do not have permission to access this. Please use the correct account.';
             echo json_encode([
-                'success' => false, 
-                'message' => "Unauthorized: $reason. Please log in again."
+                'success' => false,
+                'message' => $reason
             ]);
             exit;
         }

@@ -49,7 +49,11 @@ if (!$portal) {
         $portal = 'admin';
     } elseif (strpos($referer, '/client/') !== false) {
         $portal = 'client';
-    } else {
+    } elseif (!empty($_COOKIE['EVENTRA_ADMIN_SESS'])) {
+        $portal = 'admin';
+    } elseif (!empty($_COOKIE['EVENTRA_CLIENT_SESS'])) {
+        $portal = 'client';
+    } elseif (!empty($_COOKIE['EVENTRA_USER_SESS'])) {
         $portal = 'user';
     }
 }
@@ -110,13 +114,13 @@ if (!$token) {
 }
 
 if (!$token) {
-    $token = $sessionToken;
+    $token = $_SESSION['auth_token'] ?? null;
 }
 
 // Portal is only an expected-role restriction, never proof of identity.
-$expectedRole = in_array($portal, ['admin', 'client', 'user'], true)
+$expectedRole = in_array($portal, ['admin', 'client'], true)
     ? $portal
-    : null;
+    : null; // Shared user homepage accepts every valid role.
 
 // Always derive identity and role from the actual access token.
 if ($token) {
