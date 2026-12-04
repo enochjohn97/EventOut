@@ -281,7 +281,7 @@ if (!in_array($intent, ['client', 'user', 'admin'])) {
 
 try {
     // 1. Resolve Entity by email
-    $user = resolveEntity($email, $intent);
+    $user = resolveEntity($email);
 
     if ($user) {
         $userRole = strtolower($user['role']);
@@ -294,7 +294,7 @@ try {
         }
 
         // Validate Role Compatibility with Portal Intent
-        if ($userRole !== strtolower($intent)) {
+        if (strtolower($intent) !== 'user' && $userRole !== strtolower($intent)) {
             logSecurityEvent($user['id'], $email, 'login_failure', 'google', "Role mismatch: User is $userRole but tried via $intent portal");
             echo json_encode(['success' => false, 'message' => "Access denied. Use the appropriate portal for your " . ucfirst($userRole) . " account."]);
             exit;
@@ -347,7 +347,7 @@ try {
         $pdo->commit();
 
         // Reload user entity to reflect changes
-        $user = resolveEntity($email, $intent);
+        $user = resolveEntity($email);
 
         // Consistent URL formatting for the response
         if (isset($user['profile_pic']) && $user['profile_pic']) {

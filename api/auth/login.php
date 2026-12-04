@@ -75,9 +75,10 @@ try {
     // For admin logins, usernames are stored lowercase — retry the lookup with
     // a lowercased identity so 'Admin' still matches 'admin' (emails stay
     // case-insensitive at the DB level for clients/users).
-    $user = resolveEntity($identity, $intent);
+    // Resolve the account by identity first; portal intent must not hide an existing account with another valid role.
+    $user = resolveEntity($identity);
     if (!$user && $intent === 'admin') {
-        $user = resolveEntity(strtolower($identity), $intent);
+        $user = resolveEntity(strtolower($identity));
     }
 
     if (!$user) {
@@ -93,7 +94,7 @@ try {
 
     // Enforce role-specific portal entry
     // Shared user/mobile entry accepts any genuine role; the resolved DB role controls access.
-    if ($userRole !== $effectiveIntent && !($effectiveIntent === 'user' && in_array($userRole, ['admin', 'client'], true))) {
+    if (!in_array($userRole, ['admin', 'client', 'user'], true) || ($effectiveIntent !== 'user' && $userRole !== $effectiveIntent)) {
         logSecurityEvent($user['id'], $identity, 'login_failure', 'password', "Role mismatch: User is $userRole but tried as $effectiveIntent");
         echo json_encode(['success' => false, 'message' => 'This account cannot use this sign-in option. Please use the correct sign-in details.']);
         exit;

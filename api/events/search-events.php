@@ -6,6 +6,10 @@
  */
 
 header('Content-Type: application/json');
+// EVENTOUT_FRESH_API_RESPONSE_V1: event data must be fetched fresh by web/mobile clients.
+header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+header('Pragma: no-cache');
+header('Expires: 0');
 header('Cache-Control: no-cache, no-store, must-revalidate');
 header('Pragma: no-cache');
 header('Expires: 0');
