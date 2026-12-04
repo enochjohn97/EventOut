@@ -397,7 +397,7 @@ try {
     $userRole = strtolower($user['role']);
     // Set Token
     $token = bin2hex(random_bytes(32));
-    $expires_at = date('Y-m-d H:i:s', strtotime('+2 hours'));
+    $expires_at = date('Y-m-d H:i:s', strtotime('+30 days'));
 
     // Delete old tokens
     $stmt = $pdo->prepare("DELETE FROM auth_tokens WHERE auth_id = ?");
