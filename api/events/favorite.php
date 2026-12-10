@@ -8,34 +8,30 @@ header('Content-Type: application/json');
 require_once '../../config/database.php';
 require_once '../../includes/middleware/auth.php';
 
-// First, try Bearer token to get auth_id
-$auth_id = validateBearerToken('user');
-$user_id = null;
-
-if ($auth_id) {
-    // Auth ID from Bearer token - resolve to user_id
-    $stmt = $pdo->prepare("SELECT id FROM users WHERE user_auth_id = ?");
-    $stmt->execute([$auth_id]);
-    $user_id = $stmt->fetchColumn();
-} else {
-    // Fall back to session-based authentication
-    if (session_status() === PHP_SESSION_NONE) {
-        require_once __DIR__ . '/../../config/session-config.php';
-    }
-    
-    $user_id = $_SESSION['user_id'] ?? null;
-    $role = $_SESSION['role'] ?? null;
-    
-    if ($user_id && $role !== 'user') {
-        http_response_code(403);
-        echo json_encode(['success' => false, 'message' => 'Unauthorized. User role required.']);
-        exit;
-    }
+// Resolve any authenticated mobile role. Favorites are stored against an
+// attendee users.id, so client/admin accounts without that profile receive a
+// harmless non-favorite result rather than a misleading session 403.
+checkAuthOptional();
+$auth_id = $_SESSION['auth_id'] ?? null;
+if (!$auth_id) {
+    $token = getBearerToken();
+    if ($token) $auth_id = validateBearerToken();
+}
+if (!$auth_id) {
+    http_response_code(401);
+    echo json_encode(['success' => false, 'message' => 'Please sign in to manage favorites.']);
+    exit;
 }
 
+$stmt = $pdo->prepare('SELECT id FROM users WHERE user_auth_id = ? AND deleted_at IS NULL LIMIT 1');
+$stmt->execute([$auth_id]);
+$user_id = $stmt->fetchColumn();
 if (!$user_id) {
-    http_response_code(403);
-    echo json_encode(['success' => false, 'message' => 'Unauthorized. Please log in.']);
+    echo json_encode([
+        'success' => true,
+        'message' => 'Favorites are available to attendee profiles.',
+        'is_favorite' => false,
+    ]);
     exit;
 }
 

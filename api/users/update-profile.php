@@ -8,8 +8,107 @@ header('Content-Type: application/json');
 require_once '../../config/database.php';
 require_once '../../includes/middleware/auth.php';
 
-$user_id = checkAuth('user');
+// The shared mobile homepage accepts all existing account roles. Resolve
+// the real role first, then update only that account's own role-specific row.
+$user_id = checkAuth(['user', 'client', 'admin']);
 $user_auth_id = getAuthId();
+$accountRole = strtolower((string)($_SESSION['role'] ?? $_SESSION['user_role'] ?? 'user'));
+
+if ($accountRole === 'client') {
+    // The established client endpoint already owns client validation, KYC,
+    // file handling and persistence. Adapt the shared mobile JSON payload to
+    // its existing POST contract without changing that endpoint's behavior.
+    $clientJson = json_decode(file_get_contents('php://input'), true);
+    if (is_array($clientJson)) {
+        $_POST = array_merge($_POST, $clientJson);
+    }
+    require __DIR__ . '/../clients/update-profile.php';
+    exit;
+}
+
+if ($accountRole === 'admin') {
+    $adminJson = json_decode(file_get_contents('php://input'), true);
+    $adminInput = array_merge($_POST, is_array($adminJson) ? $adminJson : []);
+    try {
+        $stmt = $pdo->prepare("SELECT adm.id, adm.name, adm.profile_pic, adm.metadata, a.email FROM admins adm JOIN auth_accounts a ON a.id = adm.admin_auth_id WHERE adm.admin_auth_id = ? LIMIT 1");
+        $stmt->execute([$user_auth_id]);
+        $admin = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$admin) {
+            http_response_code(404);
+            echo json_encode(['success' => false, 'message' => 'Admin profile not found']);
+            exit;
+        }
+
+        $name = trim((string)($adminInput['name'] ?? $admin['name']));
+        if ($name === '' || !preg_match("/^[A-Za-z\x{00C0}-\x{00D6}\x{00D8}-\x{00F6}\x{00F8}-\x{00FF}][A-Za-z\x{00C0}-\x{00D6}\x{00D8}-\x{00F6}\x{00F8}-\x{00FF}' .-]*$/u", $name)) {
+            http_response_code(422);
+            echo json_encode(['success' => false, 'message' => 'Please enter a valid name.']);
+            exit;
+        }
+
+        $email = trim((string)($adminInput['email'] ?? ''));
+        if ($email !== '') {
+            if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                http_response_code(422);
+                echo json_encode(['success' => false, 'message' => 'Invalid email address']);
+                exit;
+            }
+            $dupe = $pdo->prepare('SELECT id FROM auth_accounts WHERE email = ? AND id <> ? AND deleted_at IS NULL LIMIT 1');
+            $dupe->execute([$email, $user_auth_id]);
+            if ($dupe->fetchColumn()) {
+                http_response_code(409);
+                echo json_encode(['success' => false, 'message' => 'That email is already linked to another account.']);
+                exit;
+            }
+        }
+
+        $meta = json_decode($admin['metadata'] ?? '{}', true);
+        if (!is_array($meta)) $meta = [];
+        foreach (['phone', 'address', 'city', 'state', 'country', 'dob', 'gender'] as $field) {
+            if (array_key_exists($field, $adminInput)) $meta[$field] = trim((string)$adminInput[$field]);
+        }
+        if (!empty($meta['phone']) && !preg_match('/^\+?[0-9][0-9 ()-]{6,19}$/', $meta['phone'])) {
+            http_response_code(422);
+            echo json_encode(['success' => false, 'message' => 'Please enter a valid phone number.']);
+            exit;
+        }
+        foreach (['city', 'state', 'country'] as $field) {
+            if (!empty($meta[$field]) && !preg_match("/^[A-Za-z\x{00C0}-\x{00D6}\x{00D8}-\x{00F6}\x{00F8}-\x{00FF}][A-Za-z\x{00C0}-\x{00D6}\x{00D8}-\x{00F6}\x{00F8}-\x{00FF}' .,\-]*$/u", $meta[$field])) {
+                http_response_code(422);
+                echo json_encode(['success' => false, 'message' => ucfirst($field) . ' must contain letters only.']);
+                exit;
+            }
+        }
+        if (!empty($meta['gender']) && !in_array(strtolower($meta['gender']), ['male', 'female', 'other'], true)) {
+            http_response_code(422);
+            echo json_encode(['success' => false, 'message' => 'Please select a valid gender.']);
+            exit;
+        }
+
+        $pdo->beginTransaction();
+        $pdo->prepare('UPDATE admins SET name = ?, metadata = ?, updated_at = NOW() WHERE admin_auth_id = ?')
+            ->execute([$name, json_encode($meta), $user_auth_id]);
+        if ($email !== '') $pdo->prepare('UPDATE auth_accounts SET email = ? WHERE id = ?')->execute([$email, $user_auth_id]);
+        $pdo->commit();
+
+        $_SESSION['last_activity'] = time();
+        $_SESSION['admin_name'] = $name;
+        echo json_encode(['success' => true, 'message' => 'Profile updated successfully', 'user' => [
+            'id' => (int)$user_auth_id, 'profile_id' => (int)$admin['id'], 'role' => 'admin',
+            'name' => $name, 'email' => $email !== '' ? $email : (string)$admin['email'],
+            'phone' => $meta['phone'] ?? '', 'address' => $meta['address'] ?? '',
+            'city' => $meta['city'] ?? '', 'state' => $meta['state'] ?? '', 'country' => $meta['country'] ?? '',
+            'dob' => $meta['dob'] ?? '', 'gender' => $meta['gender'] ?? '',
+            'profile_pic' => $admin['profile_pic'] ?? null, 'profile_image' => $admin['profile_pic'] ?? null
+        ]]);
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        error_log('[Shared admin profile update] ' . $e->getMessage());
+        http_response_code(500);
+        echo json_encode(['success' => false, 'message' => 'Could not update your profile. Please try again.']);
+    }
+    exit;
+}
 
 if (!$user_auth_id) {
     $stmt = $pdo->prepare("SELECT user_auth_id FROM users WHERE id = ?");

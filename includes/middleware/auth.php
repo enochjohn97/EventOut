@@ -167,11 +167,14 @@ function checkAuth($requiredRole = null)
         require_once __DIR__ . '/../../server/config.php';
     }
 
-    // 1. Check if native PHP session already has the authenticated user data
-    $role = $_SESSION['role'] ?? null;
+    // 1. Prefer an explicitly supplied mobile/API Bearer token over any
+    // browser session cookie. A stale cookie must never override the account
+    // whose token the mobile app sent, even when both accounts share a role.
+    $hasBearerCredential = (getBearerToken() !== null && getBearerToken() !== '');
+    $role = $hasBearerCredential ? null : ($_SESSION['role'] ?? null);
     $userId = null;
-    
-    if ($role) {
+
+    if (!$hasBearerCredential && $role) {
         // Strict Role Verification Hardening
         if ($requiredRole && (is_array($requiredRole) ? !in_array($role, $requiredRole) : $role !== $requiredRole)) {
             $userId = null;
@@ -363,8 +366,13 @@ function checkAuthOptional()
         require_once __DIR__ . '/../../server/config.php';
     }
 
-    // Try Bearer token first (same logic as checkAuth but non-terminating)
-    $auth_id = validateBearerToken();
+    // An explicit Bearer credential is authoritative. If it is invalid,
+    // do not silently fall back to a different browser-cookie identity.
+    $hasBearerCredential = (getBearerToken() !== null && getBearerToken() !== '');
+    $auth_id = $hasBearerCredential ? validateBearerToken() : null;
+    if ($hasBearerCredential && !$auth_id) {
+        return null;
+    }
     if ($auth_id) {
         try {
             if (!function_exists('getPDO')) {

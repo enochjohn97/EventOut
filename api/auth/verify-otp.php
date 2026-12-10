@@ -318,8 +318,9 @@ try {
 
             // Generate access token
             $token = bin2hex(random_bytes(32));
-            $expires_at_token = date('Y-m-d H:i:s', strtotime('+2 hours'));
-            $pdo->prepare("INSERT INTO auth_tokens (auth_id, token, expires_at, type) VALUES (?, ?, ?, 'access')")->execute([$auth_id, $token, $expires_at_token]);
+            // All authenticated mobile roles receive the same 30-day
+            // access-token lifetime; use the database clock to avoid skew.
+            $pdo->prepare("INSERT INTO auth_tokens (auth_id, token, expires_at, type) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 30 DAY), 'access')")->execute([$auth_id, $token]);
             $_SESSION['auth_token'] = $token;
 
             echo json_encode([

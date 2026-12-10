@@ -11,7 +11,18 @@ require_once __DIR__ . '/../../server/config.php';
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../includes/middleware/auth.php';
 
-$user_id = checkAuth('user');
+$user_id = checkAuth(['user', 'client', 'admin']);
+$auth_id = getAuthId();
+$accountRole = strtolower((string)($_SESSION['role'] ?? $_SESSION['user_role'] ?? 'user'));
+if ($accountRole !== 'user') {
+    $attendeeStmt = $pdo->prepare('SELECT id FROM users WHERE user_auth_id = ? AND deleted_at IS NULL LIMIT 1');
+    $attendeeStmt->execute([$auth_id]);
+    $user_id = $attendeeStmt->fetchColumn() ?: null;
+    if (!$user_id) {
+        echo json_encode(['success' => true, 'tickets' => [], 'total' => 0]);
+        exit;
+    }
+}
 
 if (!$user_id) {
     http_response_code(403);

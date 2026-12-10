@@ -73,6 +73,14 @@ try {
         if ($profileData) {
             $user['profile_id'] = $profileData['profile_id'];
         }
+        // The shared mobile profile editor stores admin-only contact/location
+        // fields in admins.metadata because the admins table has no such columns.
+        $adminMeta = json_decode($user['metadata'] ?? '{}', true);
+        if (is_array($adminMeta)) {
+            foreach (['phone', 'address', 'city', 'state', 'country', 'dob', 'gender'] as $field) {
+                if (array_key_exists($field, $adminMeta)) $user[$field] = $adminMeta[$field];
+            }
+        }
     }
 
     // Ensure profile_pic has leading slash for absolute path parsing
