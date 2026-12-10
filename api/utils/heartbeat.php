@@ -16,7 +16,7 @@ require_once __DIR__ . '/../../includes/middleware/auth.php';
 
 // If there's no session cookie and no Authorization header, short-circuit without DB
 $hasSessionCookie = isset($_COOKIE['EVENTRA_ADMIN_SESS']) || isset($_COOKIE['EVENTRA_CLIENT_SESS']) || isset($_COOKIE['EVENTRA_USER_SESS']);
-$hasAuthHeader = !empty($_SERVER['HTTP_AUTHORIZATION']) || !empty($_SERVER['REDIRECT_HTTP_AUTHORIZATION']) || !empty($_SERVER['HTTP_ACCESS_TOKEN']);
+$hasAuthHeader = !empty($_SERVER['HTTP_AUTHORIZATION']) || !empty($_SERVER['REDIRECT_HTTP_AUTHORIZATION']) || !empty($_SERVER['HTTP_ACCESS_TOKEN']) || !empty($_SERVER['HTTP_X_ACCESS_TOKEN']);
 
 if (!$hasSessionCookie && !$hasAuthHeader) {
     ob_clean();
@@ -58,9 +58,9 @@ try {
     $pdo->prepare("
         UPDATE auth_tokens t
         JOIN auth_accounts a ON a.id = t.auth_id
-        SET t.expires_at = DATE_ADD(NOW(), INTERVAL 2 HOUR)
+        SET t.expires_at = DATE_ADD(NOW(), INTERVAL 30 DAY)
         WHERE t.auth_id = ? AND t.type = 'access' AND t.revoked = 0
-            AND LOWER(a.role) IN ('admin', 'client')
+            AND a.is_active = 1 AND a.deleted_at IS NULL
     ")->execute([$auth_id]);
 
     // Rate-limit global cron triggering to 5 minutes

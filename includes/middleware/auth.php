@@ -135,7 +135,12 @@ function validateBearerToken($requiredRole = null)
             }
         }
 
-        // Update last_seen timestamp
+        // Sliding 30-day mobile/web access-token lifetime. Extend only the
+        // exact token that was just validated, and only while it remains active.
+        // This prevents an active app session from expiring after a fixed 30 days.
+        $pdo->prepare("UPDATE auth_tokens SET expires_at = DATE_ADD(NOW(), INTERVAL 30 DAY) WHERE token = ? AND auth_id = ? AND type = 'access' AND COALESCE(revoked, 0) = 0")
+            ->execute([getBearerToken(), $result['auth_id']]);
+
         $pdo->prepare("UPDATE auth_accounts SET last_seen = NOW() WHERE id = ?")
             ->execute([$result['auth_id']]);
 
@@ -265,7 +270,9 @@ function checkAuth($requiredRole = null)
     if (!$userId || !$hasAuthorizedRole) {
         // Check if it's an API request first to avoid redirect loops on AJAX calls
         if (strpos($_SERVER['REQUEST_URI'], '/api/') !== false || (isset($_SERVER['HTTP_ACCEPT']) && strpos($_SERVER['HTTP_ACCEPT'], 'application/json') !== false)) {
-            http_response_code(403);
+            // Missing/expired authentication is 401; reserve 403 for a
+            // signed-in account that lacks the endpoint's required role.
+            http_response_code(!$userId ? 401 : 403);
             header('Content-Type: application/json');
             $reason = !$userId
                 ? 'Your session has expired. Please sign in again.'
