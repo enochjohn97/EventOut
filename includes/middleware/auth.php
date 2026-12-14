@@ -46,43 +46,36 @@ if (!function_exists('getallheaders')) {
  */
 function getBearerToken()
 {
-    // Method 1: Standard (often blocked by Apache on shared hosts)
-    if (!empty($_SERVER['HTTP_AUTHORIZATION'])) {
-        return str_replace('Bearer ', '', trim($_SERVER['HTTP_AUTHORIZATION']));
+    // Explicit credentials sent with THIS request are always authoritative.
+    // Mobile apps send Authorization and X-Access-Token. Read these before
+    // any token cached in a PHP session, which may belong to an older login.
+    if (!empty($_SERVER['HTTP_AUTHORIZATION']) && preg_match('/^Bearer\s+(\S+)$/i', trim($_SERVER['HTTP_AUTHORIZATION']), $m)) {
+        return $m[1];
     }
-    
-    // Method 2: Alternate key some hosts use
-    if (!empty($_SERVER['REDIRECT_HTTP_AUTHORIZATION'])) {
-        return str_replace('Bearer ', '', trim($_SERVER['REDIRECT_HTTP_AUTHORIZATION']));
+    if (!empty($_SERVER['REDIRECT_HTTP_AUTHORIZATION']) && preg_match('/^Bearer\s+(\S+)$/i', trim($_SERVER['REDIRECT_HTTP_AUTHORIZATION']), $m)) {
+        return $m[1];
     }
-    
-    // Method 3: Apache fallback via mod_rewrite (requires .htaccess rule)
-    if (!empty($_SERVER['HTTP_ACCESS_TOKEN'])) {
-        return trim($_SERVER['HTTP_ACCESS_TOKEN']);
+    foreach (['HTTP_X_ACCESS_TOKEN', 'HTTP_ACCESS_TOKEN', 'HTTP_X_EVENTRA_TOKEN'] as $serverKey) {
+        if (!empty($_SERVER[$serverKey])) return trim((string)$_SERVER[$serverKey]);
     }
 
-    // Method 3b: Direct custom headers (standard on some environments)
-    if (!empty($_SERVER['HTTP_X_ACCESS_TOKEN'])) {
-        return trim($_SERVER['HTTP_X_ACCESS_TOKEN']);
-    }
-
-    if (!empty($_SERVER['HTTP_X_EVENTRA_TOKEN'])) {
-        return trim($_SERVER['HTTP_X_EVENTRA_TOKEN']);
-    }
-
-    // Method 4: From session (if token was stored at login)
-    if (!empty($_SESSION['api_token'])) {
-        return $_SESSION['api_token'];
-    }
-
-    // Traditional getallheaders fallback
+    // Some SAPIs expose request headers only through getallheaders().
     if (function_exists('getallheaders')) {
         $headers = getallheaders();
-        $authHeader = $headers['Authorization'] ?? $headers['authorization'] ?? null;
-        if ($authHeader && preg_match('/Bearer\s+(.*)$/i', $authHeader, $matches)) {
-            return $matches[1];
+        foreach (['Authorization', 'authorization'] as $key) {
+            $value = $headers[$key] ?? null;
+            if ($value && preg_match('/^Bearer\s+(\S+)$/i', trim($value), $m)) return $m[1];
+        }
+        foreach (['X-Access-Token', 'x-access-token', 'Access-Token', 'access-token', 'X-Eventra-Token'] as $key) {
+            if (!empty($headers[$key])) return trim((string)$headers[$key]);
         }
     }
+
+    // Only use a PHP-session token when the current request supplied no
+    // explicit credential. This preserves browser sessions without allowing
+    // stale cached values to shadow fresh mobile credentials.
+    if (!empty($_SESSION['api_token'])) return (string)$_SESSION['api_token'];
+    if (!empty($_SESSION['auth_token'])) return (string)$_SESSION['auth_token'];
 
     return null;
 }
