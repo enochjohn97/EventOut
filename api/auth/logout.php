@@ -8,6 +8,7 @@
 header('Content-Type: application/json');
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../utils/notification-helper.php';
+require_once __DIR__ . '/../../includes/middleware/auth.php';
 
 // Ensure centralized session configuration is used
 if (session_status() === PHP_SESSION_NONE) {
@@ -18,7 +19,7 @@ try {
     $role = $_SESSION['user_role'] ?? 'user';
 
     $auth_id = $_SESSION['auth_id'] ?? null;
-    $auth_token = $_SESSION['auth_token'] ?? null;
+    $auth_token = getBearerToken() ?: ($_SESSION['auth_token'] ?? null);
 
     $table = 'users'; // default
     if ($role === 'client') {
@@ -81,9 +82,15 @@ try {
             error_log('[logout.php] Non-fatal status sync failure: ' . $statusErr->getMessage());
         }
 
-        // Delete auth tokens
-        $stmt = $pdo->prepare("DELETE FROM auth_tokens WHERE auth_id = ?");
-        $stmt->execute([$auth_id]);
+        // Mobile logout ends only the session represented by this device token.
+        // A browser logout without a token keeps the legacy account-wide behavior.
+        if (!empty($auth_token)) {
+            $stmt = $pdo->prepare("UPDATE auth_tokens SET revoked = 1 WHERE auth_id = ? AND token = ? AND type = 'access'");
+            $stmt->execute([$auth_id, $auth_token]);
+        } else {
+            $stmt = $pdo->prepare("DELETE FROM auth_tokens WHERE auth_id = ?");
+            $stmt->execute([$auth_id]);
+        }
     }
 
     // Clear session

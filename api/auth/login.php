@@ -39,6 +39,7 @@ if (session_status() !== PHP_SESSION_ACTIVE && session_name() !== $sessionName) 
 header('Content-Type: application/json');
 
 require_once __DIR__ . '/../../config/database.php';
+require_once __DIR__ . '/../../includes/helpers/auth-token-helper.php';
 require_once __DIR__ . '/../../includes/helpers/client-onboarding.php';
 require_once __DIR__ . '/../../server/config.php';
 require_once __DIR__ . '/../../includes/helpers/entity-resolver.php';
@@ -182,13 +183,10 @@ try {
         // Generate a new access token
         $token = bin2hex(random_bytes(32));
 
-        // Delete old tokens for this auth identity
-        $stmt = $pdo->prepare("DELETE FROM auth_tokens WHERE auth_id = ?");
-        $stmt->execute([$user['id']]);
-
-        // Store new token in database
+        // Preserve other active devices; keep at most five recent 30-day sessions.
         $stmt = $pdo->prepare("INSERT INTO auth_tokens (auth_id, token, expires_at, type) VALUES (?, ?, ?, 'access')");
         $stmt->execute([$user['id'], $token, $expires_at]);
+        pruneRecentAccessTokens($pdo, (int) $user['id'], 5);
 
         // 4. Set Entity-Scoped Session
         $expectedSessionName = 'EVENTRA_USER_SESS';

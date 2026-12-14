@@ -6,6 +6,7 @@
 
 header('Content-Type: application/json');
 require_once '../../config/database.php';
+require_once __DIR__ . '/../../includes/helpers/nigerian-phone.php';
 require_once '../../includes/middleware/auth.php';
 
 // The shared mobile homepage accepts all existing account roles. Resolve
@@ -67,10 +68,14 @@ if ($accountRole === 'admin') {
         foreach (['phone', 'address', 'city', 'state', 'country', 'dob', 'gender'] as $field) {
             if (array_key_exists($field, $adminInput)) $meta[$field] = trim((string)$adminInput[$field]);
         }
-        if (!empty($meta['phone']) && !preg_match('/^\+?[0-9][0-9 ()-]{6,19}$/', $meta['phone'])) {
-            http_response_code(422);
-            echo json_encode(['success' => false, 'message' => 'Please enter a valid phone number.']);
-            exit;
+        if (!empty($meta['phone'])) {
+            $normalizedAdminPhone = normalizeNigerianProfilePhone((string) $meta['phone']);
+            if ($normalizedAdminPhone === null) {
+                http_response_code(422);
+                echo json_encode(['success' => false, 'message' => 'Phone must be 11 digits or 13 digits with the +234 country code.']);
+                exit;
+            }
+            $meta['phone'] = $normalizedAdminPhone;
         }
         foreach (['city', 'state', 'country'] as $field) {
             if (!empty($meta[$field]) && !preg_match("/^[A-Za-z\x{00C0}-\x{00D6}\x{00D8}-\x{00F6}\x{00F8}-\x{00FF}][A-Za-z\x{00C0}-\x{00D6}\x{00D8}-\x{00F6}\x{00F8}-\x{00FF}' .,\-]*$/u", $meta[$field])) {
@@ -155,17 +160,11 @@ $targetProfileId = (int)$existing['id'];
 $user_auth_id = $existing['user_auth_id'];
 
 $name    = isset($input['name']) && trim((string)$input['name']) !== '' ? trim((string)$input['name']) : ($existing['name'] ?? '');
-$rawPhone = isset($input['phone']) ? trim((string)$input['phone']) : ($existing['phone'] ?? '');
-if (strpos($rawPhone, '+234') === 0) {
-    $rawPhone = '0' . substr($rawPhone, 4);
-} elseif (strpos($rawPhone, '234') === 0 && strlen($rawPhone) === 13) {
-    $rawPhone = '0' . substr($rawPhone, 3);
-}
-$phone = preg_replace('/[\s\-]/', '', $rawPhone);
-
-// Validate phone: max 11 digits, digits only
-if ($phone !== '' && (!ctype_digit($phone) || strlen($phone) > 11)) {
-    echo json_encode(['success' => false, 'message' => 'Phone number must be numeric and at most 11 digits.']);
+$rawPhone = isset($input['phone']) ? trim((string)$input['phone']) : (string)($existing['phone'] ?? '');
+$phone = normalizeNigerianProfilePhone($rawPhone);
+if ($phone === null) {
+    http_response_code(422);
+    echo json_encode(['success' => false, 'message' => 'Phone must be 11 digits or 13 digits with the +234 country code.']);
     exit;
 }
 

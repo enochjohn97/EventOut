@@ -10,6 +10,7 @@
 
 header('Content-Type: application/json');
 require_once __DIR__ . '/../../config/database.php';
+require_once __DIR__ . '/../../includes/helpers/auth-token-helper.php';
 require_once __DIR__ . '/../../server/config.php';
 require_once __DIR__ . '/../../includes/helpers/entity-resolver.php';
 
@@ -107,11 +108,10 @@ if ($intent === 'client_login_otp') {
         // token look expired to the auth middleware.
         $token = bin2hex(random_bytes(32));
 
-        // Delete old access tokens
-        $pdo->prepare("DELETE FROM auth_tokens WHERE auth_id = ? AND type = 'access'")->execute([$auth_id]);
-        // Insert new access token
+        // Keep existing mobile sessions on other devices; cap at five active sessions.
         $stmt = $pdo->prepare("INSERT INTO auth_tokens (auth_id, token, expires_at, type) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 30 DAY), 'access')");
         $stmt->execute([$auth_id, $token]);
+        pruneRecentAccessTokens($pdo, (int) $auth_id, 5);
 
         // 8. Initialize session — close any auto-started session with the wrong
         //    name first (PHP ignores session_name() while a session is active,

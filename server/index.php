@@ -229,7 +229,90 @@ if ($appBasePath !== '' && ($uri === $appBasePath || str_starts_with($uri, $appB
 
 // ── Short URL routes (mirror of root index.php for the built-in server) ────
 if (preg_match('#^/e/([A-Za-z0-9\-_]{1,150})$#', $uri, $m)) {
-    header('Location: ' . $appBasePath . '/event-details.html?event=' . rawurlencode($m[1]), true, 302);
+    $shareTag = $m[1];
+    try {
+        $shareStmt = $pdo->prepare("SELECT e.*, c.business_name AS organizer_business_name, c.name AS organizer_name FROM events e LEFT JOIN clients c ON c.id=e.client_id WHERE e.tag=? AND e.status='published' AND e.deleted_at IS NULL LIMIT 1");
+        $shareStmt->execute([$shareTag]);
+        $shareEvent = $shareStmt->fetch(PDO::FETCH_ASSOC) ?: null;
+    } catch (Throwable $shareError) {
+        error_log('[Event Share] ' . $shareError->getMessage());
+        $shareEvent = null;
+    }
+    header('Content-Type: text/html; charset=utf-8');
+    header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+    header('X-Content-Type-Options: nosniff');
+    if (!$shareEvent) {
+        http_response_code(404);
+        echo '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Event unavailable - EventOut</title><body style="font-family:system-ui;max-width:640px;margin:12vh auto;padding:24px;text-align:center"><h1>Event unavailable</h1><p>This event link is invalid, unpublished, or no longer available.</p><a href="/">Return to EventOut</a></body></html>';
+        exit;
+    }
+    $shareMeta = json_decode((string)($shareEvent['metadata'] ?? '{}'), true);
+    if (is_array($shareMeta)) $shareEvent = array_merge($shareEvent, $shareMeta);
+    $esc = static fn($v): string => htmlspecialchars((string)($v ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $eventId = (int)$shareEvent['id'];
+    $title = $esc($shareEvent['event_name'] ?? 'EventOut Event');
+    $descriptionRaw = trim((string)($shareEvent['description'] ?? ''));
+    $description = $esc($descriptionRaw !== '' ? $descriptionRaw : 'Discover this event on EventOut.');
+    $organizer = $esc($shareEvent['organizer_business_name'] ?? $shareEvent['organizer_name'] ?? 'EventOut Organizer');
+    $dateRaw = (string)($shareEvent['event_date'] ?? '');
+    $dateText = $esc($dateRaw !== '' ? date('D, M j, Y', strtotime($dateRaw)) : 'Date to be announced');
+    $timeText = $esc(trim((string)($shareEvent['event_time'] ?? '')) ?: 'Time to be announced');
+    $venueParts = array_filter([trim((string)($shareEvent['address'] ?? '')), trim((string)($shareEvent['city'] ?? '')), trim((string)($shareEvent['state'] ?? ''))]);
+    $venue = $esc($venueParts ? implode(', ', $venueParts) : 'Location to be announced');
+    $listingType = strtolower((string)($shareEvent['listing_type'] ?? 'ticketed'));
+    $price = $esc($listingType === 'ads_only' ? 'Advertisement' : ('₦' . number_format((float)($shareEvent['regular_price'] ?? $shareEvent['price'] ?? 0), 0)));
+    $imagePath = trim(str_replace('\\', '/', (string)($shareEvent['image_path'] ?? '')));
+    if ($imagePath !== '' && !preg_match('#^https?://#i', $imagePath)) $imagePath = '/' . ltrim($imagePath, '/');
+    $origin = 'https://' . ($_SERVER['HTTP_HOST'] ?? 'eventout.com.ng');
+    $imageUrl = $imagePath !== '' ? (preg_match('#^https?://#i', $imagePath) ? $imagePath : $origin . $imagePath) : $origin . '/public/assets/brand/logo-mark.png';
+    $canonical = $origin . '/e/' . rawurlencode($shareTag);
+    $playStore = $_ENV['PLAY_STORE_URL'] ?? 'https://play.google.com/store/apps/details?id=com.eventout_mobile';
+    $appStore = $_ENV['APP_STORE_URL'] ?? 'https://apps.apple.com/search?term=EventOut';
+    $playHtml = $esc($playStore);
+    $iosHtml = $esc($appStore);
+    $canonicalHtml = $esc($canonical);
+    $imageHtml = $esc($imageUrl);
+    $jsonLd = json_encode(['@context'=>'https://schema.org','@type'=>'Event','name'=>html_entity_decode($title,ENT_QUOTES,'UTF-8'),'description'=>html_entity_decode($description,ENT_QUOTES,'UTF-8'),'startDate'=>$dateRaw ?: null,'image'=>$imageUrl,'url'=>$canonical,'location'=>['@type'=>'Place','name'=>html_entity_decode($venue,ENT_QUOTES,'UTF-8')]], JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+    echo <<<HTML
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{$title} | EventOut</title><meta name="description" content="{$description}">
+<link rel="canonical" href="{$canonicalHtml}">
+<meta property="og:type" content="event"><meta property="og:title" content="{$title}">
+<meta property="og:description" content="{$description}"><meta property="og:image" content="{$imageHtml}"><meta property="og:url" content="{$canonicalHtml}">
+<meta name="twitter:card" content="summary_large_image"><link rel="icon" href="/public/assets/brand/logo-mark.png">
+<script type="application/ld+json">{$jsonLd}</script>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6fa;color:#172033;font:16px/1.55 system-ui,-apple-system,Segoe UI,sans-serif}
+header{height:68px;background:#fff;display:flex;align-items:center;padding:0 max(20px,calc((100% - 1080px)/2));border-bottom:1px solid #e8ebf0}.brand{font-weight:800;color:#8b2635;font-size:25px}
+main{max-width:1080px;margin:34px auto;padding:0 20px}.event{background:#fff;border-radius:22px;overflow:hidden;box-shadow:0 12px 38px #17203312}
+.hero{height:min(54vw,430px);min-height:230px;background:#252b37 url('{$imageHtml}') center/cover no-repeat;position:relative}.hero:after{content:"";position:absolute;inset:30% 0 0;background:linear-gradient(transparent,#000b)}
+.hero h1{position:absolute;z-index:1;bottom:24px;left:30px;right:30px;color:#fff;font-size:clamp(27px,5vw,44px);line-height:1.1;margin:0}
+.content{padding:26px 30px 32px}.organizer{color:#687386;margin:0 0 20px}.details{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:16px;margin:20px 0}.detail{background:#f6f7fa;padding:15px;border-radius:13px}.detail strong{display:block;font-size:13px;color:#7b8493;margin-bottom:5px}.description{white-space:pre-wrap;color:#4d5869}.price{font-size:24px;font-weight:750;color:#122e80;margin:22px 0}
+.actions{display:flex;gap:12px;flex-wrap:wrap}.btn{border:0;border-radius:12px;padding:13px 20px;font-weight:700;text-decoration:none;cursor:pointer;font-size:15px}.primary{background:#12358c;color:#fff}.secondary{background:#eef2fa;color:#18316f}
+footer{text-align:center;color:#8992a1;padding:24px;font-size:13px}#appPrompt{position:fixed;inset:0;background:#0b122899;display:flex;align-items:center;justify-content:center;padding:18px;z-index:5}
+.prompt{background:white;border-radius:20px;max-width:420px;width:100%;padding:28px;box-shadow:0 22px 70px #0004}.prompt h2{margin:0 0 8px}.prompt p{color:#657084;margin:0 0 20px}.prompt .actions{display:grid;grid-template-columns:1fr}.prompt .btn{width:100%}
+@media(max-width:600px){main{margin:18px auto;padding:0 12px}.hero{min-height:260px}.hero h1{left:20px;right:20px;bottom:20px}.content{padding:22px 20px}}
+</style></head><body>
+<header><div class="brand">EventOut</div></header>
+<main><article class="event"><div class="hero"><h1>{$title}</h1></div><section class="content">
+<p class="organizer">Hosted by <strong>{$organizer}</strong></p>
+<div class="details"><div class="detail"><strong>DATE</strong>{$dateText}</div><div class="detail"><strong>TIME</strong>{$timeText}</div><div class="detail"><strong>LOCATION</strong>{$venue}</div></div>
+<div class="description">{$description}</div><div class="price">{$price}</div>
+<div class="actions"><button class="btn primary" id="openEventApp">Open in EventOut App</button>
+<a class="btn secondary" href="{$playHtml}" id="androidStore">Get the Android App</a>
+<a class="btn secondary" href="{$iosHtml}" id="iosStore">Get the iPhone App</a></div>
+</section></article></main><footer>Shared with EventOut · Discover and book events</footer>
+<div id="appPrompt" role="dialog" aria-modal="true" aria-labelledby="promptTitle"><div class="prompt">
+<h2 id="promptTitle">Open this event in EventOut?</h2><p>Continue in the EventOut app, install it, or view the event in your browser.</p>
+<div class="actions"><button class="btn primary" id="promptOpenApp">Open EventOut App</button>
+<a class="btn secondary" id="promptStore" href="{$playHtml}">Get EventOut</a>
+<button class="btn secondary" id="continueBrowser">Continue in browser</button></div></div></div>
+HTML;
+    $deepJson = json_encode('eventout://event?id=' . $eventId, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+    $playJson = json_encode($playStore, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+    $iosJson = json_encode($appStore, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+    echo '<script>(function(){const deep=' . $deepJson . ',play=' . $playJson . ',ios=' . $iosJson . ';const ua=navigator.userAgent||"",android=/Android/i.test(ua),iphone=/iPhone|iPad|iPod/i.test(ua),store=android?play:(iphone?ios:play),prompt=document.getElementById("appPrompt");document.getElementById("promptStore").href=store;document.getElementById("androidStore").style.display=android?"inline-flex":"none";document.getElementById("iosStore").style.display=iphone?"inline-flex":"none";document.getElementById("promptStore").style.display=(android||iphone)?"block":"none";function openApp(){if(android){window.location.href="intent://event?id=' . $eventId . '#Intent;scheme=eventout;package=com.eventout_mobile;S.browser_fallback_url="+encodeURIComponent(play)+";end";}else if(iphone){let left=false;const mark=()=>{if(document.hidden)left=true;};document.addEventListener("visibilitychange",mark,{once:true});window.location.href=deep;window.setTimeout(()=>{if(!left&&!document.hidden)window.location.href=ios;},1600);}else{window.location.href=deep;}}document.getElementById("openEventApp").addEventListener("click",openApp);document.getElementById("promptOpenApp").addEventListener("click",openApp);document.getElementById("continueBrowser").addEventListener("click",()=>{prompt.style.display="none";});})();</script></body></html>';
     exit;
 }
 if (preg_match('#^/e/([A-Za-z0-9\-_]{1,150})/pay$#', $uri, $m)) {
