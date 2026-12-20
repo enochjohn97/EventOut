@@ -232,7 +232,7 @@ function getAppleAuthConfig(): array
         return $config;
     }
 
-    $names = ['teamId', 'serviceId', 'bundleId', 'keyId', 'privateKey', 'privateKeyPath'];
+    $names = ['teamId', 'serviceId', 'bundleId', 'keyId'];
     $config = array_fill_keys($names, '');
 
     $file = dirname(__DIR__, 2) . '/mobile/lib/users/services/apple_auth_service.dart';
@@ -263,6 +263,24 @@ function getAppleAuthConfig(): array
         $config[$name] = trim($raw);
     }
 
+    // Server environment values take precedence. Never embed Apple's .p8
+    // private key in Flutter/Dart source: mobile application bundles can be
+    // reverse engineered. Keep signing material in the server environment.
+    $envMap = [
+        'teamId' => 'EVENTOUT_APPLE_TEAM_ID',
+        'serviceId' => 'EVENTOUT_APPLE_SERVICE_ID',
+        'bundleId' => 'EVENTOUT_APPLE_BUNDLE_ID',
+        'keyId' => 'EVENTOUT_APPLE_KEY_ID',
+        'privateKey' => 'EVENTOUT_APPLE_PRIVATE_KEY',
+        'privateKeyPath' => 'EVENTOUT_APPLE_PRIVATE_KEY_PATH',
+    ];
+    foreach ($envMap as $name => $envName) {
+        $value = $_ENV[$envName] ?? getenv($envName);
+        if (is_string($value) && trim($value) !== '') {
+            $config[$name] = trim($value);
+        }
+    }
+
     return $config;
 }
 
@@ -282,7 +300,7 @@ function getAllowedAppleClientIds(): array
 }
 
 /**
- * Load the Apple Sign-In private key PEM from apple_auth_service.dart or a .p8 file path.
+ * Load the Apple Sign-In private key PEM from server-only environment configuration.
  */
 function getApplePrivateKeyPem(): string
 {
