@@ -122,4 +122,28 @@ class UserProfileService {
       id: 0,
     );
   }
+
+  /// Permanently deletes the signed-in attendee account (and revokes Apple
+  /// tokens server-side when applicable, per App Store Guideline 5.1.1(v)).
+  static Future<void> deleteAccount() async {
+    late Response<dynamic> response;
+    try {
+      response = await _dio.post(
+        '/users/delete-account',
+        options: Options(
+          extra: {'skipAuthRecovery': true},
+          receiveTimeout: const Duration(seconds: 20),
+        ),
+      );
+    } on DioException catch (error) {
+      throw apiErrorFromDio(error, 'Could not delete your account.');
+    }
+    final data = _toMap(response.data);
+    if (data['success'] != true) {
+      throw ApiException(
+        data['message']?.toString() ?? 'Could not delete your account.',
+        statusCode: response.statusCode,
+      );
+    }
+  }
 }

@@ -7,6 +7,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
+import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import '../../core/network/endpoint_resolver.dart';
 import '../../core/theme/app_theme.dart';
 import '../providers/app_config_provider.dart';
@@ -123,19 +124,49 @@ class _SplashScreenState extends State<SplashScreen>
   }
 
   Future<void> _handleLogin(BuildContext context) async {
+    await _runSignInFlow(
+      context,
+      prepare: () async {
+        if (!GoogleAuthService.isConfigured) {
+          await GoogleAuthService.configure();
+        }
+        if (!GoogleAuthService.isConfigured) {
+          return 'Google sign-in is unavailable.';
+        }
+        return null;
+      },
+      signIn: (auth) => auth.signInWithGoogle(),
+      fallbackError: 'Google sign-in could not start. Please try again.',
+    );
+  }
+
+  Future<void> _handleAppleLogin(BuildContext context) async {
+    await _runSignInFlow(
+      context,
+      signIn: (auth) => auth.signInWithApple(),
+      fallbackError: 'Sign in with Apple could not start. Please try again.',
+    );
+  }
+
+  Future<void> _runSignInFlow(
+    BuildContext context, {
+    Future<String?> Function()? prepare,
+    required Future<bool> Function(AuthProvider auth) signIn,
+    required String fallbackError,
+  }) async {
     if (_isSigningIn || _signedIn) return;
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _isSigningIn = true);
     try {
-      if (!GoogleAuthService.isConfigured) {
-        await GoogleAuthService.configure();
-      }
-      if (!mounted || !context.mounted) return;
-      if (!GoogleAuthService.isConfigured) {
-        messenger.showSnackBar(
-          const SnackBar(content: Text('Google sign-in is unavailable.')),
-        );
-        return;
+      if (prepare != null) {
+        final unavailableMessage = await prepare();
+        if (!mounted || !context.mounted) return;
+        if (unavailableMessage != null) {
+          messenger.showSnackBar(
+            SnackBar(content: Text(unavailableMessage)),
+          );
+          return;
+        }
       }
 
       // Only pay for a fresh probe when discovery has not settled yet — a
@@ -156,7 +187,7 @@ class _SplashScreenState extends State<SplashScreen>
       }
 
       final auth = context.read<AuthProvider>();
-      final ok = await auth.signInWithGoogle();
+      final ok = await signIn(auth);
       if (!mounted) return;
       if (!ok ||
           (auth.status != AuthStatus.authenticated &&
@@ -166,8 +197,6 @@ class _SplashScreenState extends State<SplashScreen>
         return;
       }
 
-      // The provider only returns true after the Google credential has been
-      // exchanged for a valid EventOut session.
       setState(() => _signedIn = true);
       scaffoldMessengerKey.currentState
         ?..hideCurrentSnackBar()
@@ -183,9 +212,7 @@ class _SplashScreenState extends State<SplashScreen>
     } catch (_) {
       if (mounted) {
         messenger.showSnackBar(
-          const SnackBar(
-            content: Text('Google sign-in could not start. Please try again.'),
-          ),
+          SnackBar(content: Text(fallbackError)),
         );
       }
     } finally {
@@ -330,11 +357,11 @@ class _SplashScreenState extends State<SplashScreen>
                         ),
                         FadeTransition(
                           opacity: _buttonIn,
-                          child: SizedBox(
-                            width: double.infinity,
-                            height: 52,
-                            child: isBusy
-                                ? Center(
+                          child: isBusy
+                              ? SizedBox(
+                                  width: double.infinity,
+                                  height: 52,
+                                  child: Center(
                                     child: Platform.isIOS
                                         ? const CupertinoActivityIndicator(
                                             color: AppTheme.brandRed,
@@ -342,11 +369,38 @@ class _SplashScreenState extends State<SplashScreen>
                                         : const CircularProgressIndicator(
                                             color: AppTheme.brandRed,
                                           ),
-                                  )
-                                : _GoogleButton(
+                                  ),
+                                )
+                              : Platform.isIOS
+                              ? Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    SignInWithAppleButton(
+                                      height: 52,
+                                      style: SignInWithAppleButtonStyle.black,
+                                      borderRadius: const BorderRadius.all(
+                                        Radius.circular(14),
+                                      ),
+                                      onPressed: () =>
+                                          _handleAppleLogin(context),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    SizedBox(
+                                      width: double.infinity,
+                                      height: 52,
+                                      child: _GoogleButton(
+                                        onPressed: () => _handleLogin(context),
+                                      ),
+                                    ),
+                                  ],
+                                )
+                              : SizedBox(
+                                  width: double.infinity,
+                                  height: 52,
+                                  child: _GoogleButton(
                                     onPressed: () => _handleLogin(context),
                                   ),
-                          ),
+                                ),
                         ),
                         const SizedBox(height: 16),
                         const Text(

@@ -271,6 +271,26 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (mounted) context.go('/login');
   }
 
+  Future<void> _deleteAccount() async {
+    final confirmed = await showAdaptiveConfirm(
+      context,
+      title: 'Delete Account',
+      message:
+          'This permanently deletes your EventOut account and personal data. This action cannot be undone.',
+      confirm: 'Delete Account',
+      isDestructive: true,
+    );
+    if (confirmed != true || !mounted) return;
+    final auth = context.read<AuthProvider>();
+    final ok = await auth.deleteAccount();
+    if (!mounted) return;
+    if (ok) {
+      context.go('/login');
+    } else {
+      _toast(auth.error ?? 'Could not delete your account.', Colors.red);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
@@ -376,21 +396,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
         ),
 
-        // iOS-only: delete my data
+        // iOS-only: permanent account deletion (Guideline 5.1.1(v))
         if (Platform.isIOS) ...[
           const SizedBox(height: 8),
           SizedBox(
             width: double.infinity,
             child: OutlinedButton(
-              onPressed: auth.isLoading
-                  ? null
-                  : () => context.go('/delete-data'),
+              onPressed: auth.isLoading ? null : _deleteAccount,
               style: OutlinedButton.styleFrom(
                 foregroundColor: Colors.red,
                 side: const BorderSide(color: Colors.red),
               ),
               child: const Text(
-                'Delete My Data',
+                'Delete Account',
                 style: TextStyle(color: Colors.red),
               ),
             ),

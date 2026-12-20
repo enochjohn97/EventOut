@@ -355,6 +355,11 @@ if (strpos($uri, '/api/') === 0) {
         $dispatchApi('auth/google-handler.php');
     }
 
+    if ($method === 'POST' && $cleanPath === 'auth/apple') {
+        $auth_intent = 'user';
+        $dispatchApi('auth/apple-handler.php');
+    }
+
     if ($method === 'GET' && preg_match('#^events/(\d+)$#', $cleanPath, $eventMatch)) {
         $_GET['event_id'] = $eventMatch[1];
         $_GET['id'] = $eventMatch[1];
@@ -425,6 +430,14 @@ if (strpos($uri, '/api/') === 0) {
 
     if ($method === 'GET' && $cleanPath === 'profile') {
         $dispatchApi('users/get-profile.php');
+    }
+
+    if ($method === 'DELETE' && $cleanPath === 'profile') {
+        $dispatchApi('users/delete-account.php');
+    }
+
+    if (($method === 'POST' || $method === 'DELETE') && $cleanPath === 'users/delete-account') {
+        $dispatchApi('users/delete-account.php');
     }
 
     if ($method === 'POST' && $cleanPath === 'payments/initialize-listing-fee') {

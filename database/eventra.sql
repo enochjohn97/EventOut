@@ -31,7 +31,7 @@ CREATE TABLE auth_accounts (
     email               VARCHAR(191) NOT NULL,
     username            VARCHAR(200) NOT NULL,
     password            VARCHAR(255) DEFAULT NULL,
-    auth_provider       ENUM('local', 'google') NOT NULL DEFAULT 'local',
+    auth_provider       ENUM('local', 'google', 'apple') NOT NULL DEFAULT 'local',
     provider_id         VARCHAR(191) DEFAULT NULL,
     role                ENUM('admin', 'client', 'user', 'guest') NOT NULL,
     role_locked         TINYINT(1) NOT NULL DEFAULT 1,

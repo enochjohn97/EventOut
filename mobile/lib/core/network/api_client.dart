@@ -341,7 +341,9 @@ class ApiClient {
             final code = error.response?.statusCode;
             final path = error.requestOptions.uri.path;
             final isAuthEndpoint =
-                path.endsWith('/auth/google') || path.contains('/config/');
+                path.endsWith('/auth/google') ||
+                path.endsWith('/auth/apple') ||
+                path.contains('/config/');
             final alreadyRetried =
                 (error.requestOptions.extra['_authRecovered'] as bool?) == true;
             final skipAuthRecovery =

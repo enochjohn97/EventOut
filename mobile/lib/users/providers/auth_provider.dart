@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/storage/secure_storage.dart';
 import '../models/user_model.dart';
+import '../services/apple_auth_service.dart';
 import '../services/event_cache_service.dart';
 import '../services/google_auth_service.dart';
 import '../services/user_profile_service.dart';
@@ -75,14 +76,20 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
-  Future<bool> signInWithGoogle() async {
+  Future<bool> signInWithGoogle() => _signInWithProvider(GoogleAuthService.signIn);
+
+  Future<bool> signInWithApple() => _signInWithProvider(AppleAuthService.signIn);
+
+  Future<bool> _signInWithProvider(
+    Future<UserModel?> Function() providerSignIn,
+  ) async {
     isLoading = true;
     error = null;
     notifyListeners();
     try {
-      user = await GoogleAuthService.signIn();
+      user = await providerSignIn();
       if (user == null) {
-        // User dismissed the Google sheet — not an error. Keep the form
+        // User dismissed the auth sheet — not an error. Keep the form
         // exactly as it was.
         isLoading = false;
         notifyListeners();
@@ -162,6 +169,30 @@ class AuthProvider extends ChangeNotifier {
     sessionExpired = false;
     status = AuthStatus.unauthenticated;
     notifyListeners();
+  }
+
+  Future<bool> deleteAccount() async {
+    isLoading = true;
+    error = null;
+    notifyListeners();
+    try {
+      await UserProfileService.deleteAccount();
+      await GoogleAuthService.signOut();
+      await EventCacheService.instance.clearAll();
+      user = null;
+      sessionExpired = false;
+      status = AuthStatus.unauthenticated;
+      return true;
+    } on ApiException catch (e) {
+      error = e.message;
+      return false;
+    } catch (e) {
+      error = e.toString().replaceFirst('Exception: ', '');
+      return false;
+    } finally {
+      isLoading = false;
+      notifyListeners();
+    }
   }
 
   /// Re-pulls the profile from the server so edits made on the website show

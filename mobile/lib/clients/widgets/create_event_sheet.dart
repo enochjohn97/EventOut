@@ -77,7 +77,6 @@ class _CreateEventSheetState extends State<CreateEventSheet> {
   // portals never drift; the bundled EventUtils copies are the offline fallback.
   List<String> _categories = List<String>.of(EventUtils.eventCategories);
   List<String> _states = List<String>.of(EventUtils.nigeriaStates);
-
   @override
   void initState() {
     super.initState();
