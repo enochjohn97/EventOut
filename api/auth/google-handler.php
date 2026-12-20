@@ -20,6 +20,8 @@ set_error_handler(function($severity, $message, $file, $line) {
 });
 
 require_once __DIR__ . '/../../config/database.php';
+require_once __DIR__ . '/../../includes/helpers/auth-token-helper.php';
+require_once __DIR__ . '/../../includes/helpers/client-onboarding.php';
 require_once __DIR__ . '/../../includes/helpers/entity-resolver.php';
 require_once __DIR__ . '/../utils/id-generator.php';
 
@@ -68,6 +70,27 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
             $requestedIntent = substr($state, 7) === 'client' ? 'client' : 'user';
         }
 
+        // App-initiated flow: return the outcome through the app's deep link instead
+        // of rendering JSON in the browser. Buffered so every exit path (including the
+        // global exception handler) is converted into one redirect.
+        if ($oauthMobile) {
+            ob_start();
+            register_shutdown_function(static function (): void {
+                $body = (string) ob_get_clean();
+                $json = json_decode($body, true);
+                $query = [];
+                if (is_array($json) && ($json['success'] ?? false) === true && !empty($json['token'])) {
+                    $query['token'] = (string) $json['token'];
+                } else {
+                    $query['error'] = is_array($json)
+                        ? (string) ($json['message'] ?? 'Google sign-in failed.')
+                        : 'Google sign-in failed.';
+                }
+                header('Location: eventout://auth?' . http_build_query($query));
+                http_response_code(302);
+            });
+        }
+
         $ch = curl_init('https://oauth2.googleapis.com/token');
         curl_setopt_array($ch, [
             CURLOPT_POST => true,
@@ -110,27 +133,6 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
         header('Location: ' . $authUrl);
         exit;
     }
-}
-
-// App-initiated flow: return the outcome through the app's deep link instead
-// of rendering JSON in the browser. Buffered so every exit path (including the
-// global exception handler) is converted into one redirect.
-if ($oauthMobile) {
-    ob_start();
-    register_shutdown_function(static function (): void {
-        $body = (string) ob_get_clean();
-        $json = json_decode($body, true);
-        $query = [];
-        if (is_array($json) && ($json['success'] ?? false) === true && !empty($json['token'])) {
-            $query['token'] = (string) $json['token'];
-        } else {
-            $query['error'] = is_array($json)
-                ? (string) ($json['message'] ?? 'Google sign-in failed.')
-                : 'Google sign-in failed.';
-        }
-        header('Location: eventout://auth?' . http_build_query($query));
-        http_response_code(302);
-    });
 }
 
 if (!isset($data['credential']) || empty($data['credential'])) {
@@ -280,20 +282,22 @@ if (!in_array($intent, ['client', 'user', 'admin'])) {
 
 try {
     // 1. Resolve Entity by email
-    $user = resolveEntity($email, $intent);
+    $user = resolveEntity($email);
 
     if ($user) {
         $userRole = strtolower($user['role']);
 
-        // Block Admin Google Login
-        if ($userRole === 'admin') {
-            logSecurityEvent($user['id'], $email, 'login_failure', 'google', "Admin blocked from Google login.");
-            echo json_encode(['success' => false, 'message' => "Admin accounts are restricted to local authentication."]);
+        // Existing admins may use Google only when the verified Google email
+        // matches their pre-provisioned admin account. Never create admins here.
+        if ($userRole === 'admin' && !empty($user['provider_id']) && !hash_equals((string)$user['provider_id'], (string)$google_id)) {
+            logSecurityEvent($user['id'], $email, 'login_failure', 'google', 'Google identity does not match the linked admin identity.');
+            http_response_code(403);
+            echo json_encode(['success' => false, 'message' => 'This Google account is not linked to your admin account. Please use your linked account or contact support.']);
             exit;
         }
 
         // Validate Role Compatibility with Portal Intent
-        if ($userRole !== strtolower($intent)) {
+        if (strtolower($intent) !== 'user' && $userRole !== strtolower($intent)) {
             logSecurityEvent($user['id'], $email, 'login_failure', 'google', "Role mismatch: User is $userRole but tried via $intent portal");
             echo json_encode(['success' => false, 'message' => "Access denied. Use the appropriate portal for your " . ucfirst($userRole) . " account."]);
             exit;
@@ -308,8 +312,8 @@ try {
         }
 
         // Update provider_id if not set or mismatched (safely update tracking)
-        if ($user['auth_provider'] === 'google' && (empty($user['provider_id']) || $user['provider_id'] !== $google_id)) {
-            $stmt = $pdo->prepare("UPDATE auth_accounts SET provider_id = ? WHERE id = ?");
+        if (($user['auth_provider'] === 'google' || $userRole === 'admin') && empty($user['provider_id'])) {
+            $stmt = $pdo->prepare("UPDATE auth_accounts SET provider_id = ? WHERE id = ? AND (provider_id IS NULL OR provider_id = '')");
             $stmt->execute([$google_id, $user['id']]);
         }
 
@@ -346,7 +350,7 @@ try {
         $pdo->commit();
 
         // Reload user entity to reflect changes
-        $user = resolveEntity($email, $intent);
+        $user = resolveEntity($email);
 
         // Consistent URL formatting for the response
         if (isset($user['profile_pic']) && $user['profile_pic']) {
@@ -396,14 +400,12 @@ try {
     $userRole = strtolower($user['role']);
     // Set Token
     $token = bin2hex(random_bytes(32));
-    $expires_at = date('Y-m-d H:i:s', strtotime('+2 hours'));
+    $expires_at = date('Y-m-d H:i:s', strtotime('+30 days'));
 
-    // Delete old tokens
-    $stmt = $pdo->prepare("DELETE FROM auth_tokens WHERE auth_id = ?");
-    $stmt->execute([$user['id']]);
-
+    // Preserve active sessions on other devices; cap the account at five.
     $stmt = $pdo->prepare("INSERT INTO auth_tokens (auth_id, token, expires_at, type) VALUES (?, ?, ?, 'access')");
     $stmt->execute([$user['id'], $token, $expires_at]);
+    pruneRecentAccessTokens($pdo, (int) $user['id'], 5);
 
     // Update last login
     $pdo->prepare("UPDATE auth_accounts SET last_login_at = NOW(), is_online = 1 WHERE id = ?")->execute([$user['id']]);
@@ -513,21 +515,36 @@ try {
         }
     }
 
-    // Redirection logic
-    $redirect = '/index.html'; // Default for users
-    if ($userRole === 'admin') {
+    // Redirect according to the portal used to sign in, not the account role.
+    // Admins and clients using the public users homepage must remain there.
+    $redirect = '/index.html';
+    if ($intent !== 'user' && $userRole === 'admin') {
         $redirect = '/admin/dashboard.html';
-    } elseif ($userRole === 'client') {
+    } elseif ($intent !== 'user' && $userRole === 'client') {
         $redirect = '/client/dashboard.html';
+    }
+
+    $clientOnboarding = null;
+    $clientProfileId = null;
+    if ($userRole === 'client') {
+        $clientProfileStmt = $pdo->prepare("SELECT id FROM clients WHERE client_auth_id = ? AND deleted_at IS NULL LIMIT 1");
+        $clientProfileStmt->execute([$user['id']]);
+        $clientProfileId = $clientProfileStmt->fetchColumn();
+        if ($clientProfileId) $clientOnboarding = getClientOnboardingStatus($pdo, (int) $clientProfileId);
     }
 
     echo json_encode([
         'success' => true,
-        'message' => 'Signed in with Google',
+        'message' => ($clientOnboarding && !$clientOnboarding['can_create_events']) ? $clientOnboarding['notice'] : 'Signed in with Google',
+        'onboarding' => $clientOnboarding,
         'token' => $token,
         'redirect' => $redirect,
         'user' => [
             'id' => $user['id'],
+            'profile_id' => $clientProfileId,
+            'verification_status' => $user['verification_status'] ?? null,
+            'admin_status' => $user['admin_status'] ?? null,
+            'onboarding' => $clientOnboarding,
             'name' => $user['name'],
             'email' => $user['email'],
             'phone' => $user['phone'] ?? null,

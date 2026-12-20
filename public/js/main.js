@@ -2167,12 +2167,19 @@ function showEventModal(eventId) {
     : (!legacyPrice || legacyPrice === 0
         ? "Free"
         : `₦${applyFee(legacyPrice).toLocaleString()}`);
-  const modalPriceLabel = document.querySelector(".event-price-label");
-  if (modalPriceLabel) {
-    modalPriceLabel.textContent = isAdsOnly ? "Listing Type" : "Ticket Price";
+  // Users homepage preview: Ads Only advertisements do not need a price/listing-type panel.
+  // Keep the ticket-price panel visible for ticketed events.
+  const modalPriceDisplay = document.querySelector(".event-price-display");
+  if (modalPriceDisplay) {
+    modalPriceDisplay.style.display = isAdsOnly ? "none" : "";
   }
-  if (document.getElementById("modalEventPrice"))
+  const modalPriceLabel = document.querySelector(".event-price-label");
+  if (modalPriceLabel && !isAdsOnly) {
+    modalPriceLabel.textContent = "Ticket Price";
+  }
+  if (document.getElementById("modalEventPrice") && !isAdsOnly) {
     document.getElementById("modalEventPrice").textContent = modalPrice;
+  }
 
   const ticketTypeSection = document.getElementById("ticketTypeSection");
   if (ticketTypeSection) {

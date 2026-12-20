@@ -9,26 +9,28 @@ header('Content-Type: application/json');
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../includes/middleware/auth.php';
 
-$auth_id = validateBearerToken('user');
-$user_id = null;
-
-if ($auth_id) {
-    $stmt = $pdo->prepare('SELECT id FROM users WHERE user_auth_id = ? LIMIT 1');
-    $stmt->execute([$auth_id]);
-    $user_id = $stmt->fetchColumn();
-} else {
-    if (session_status() === PHP_SESSION_NONE) {
-        require_once __DIR__ . '/../../config/session-config.php';
-    }
-    $user_id = $_SESSION['user_id'] ?? null;
-    if (($_SESSION['role'] ?? '') !== 'user') {
-        $user_id = null;
-    }
+// Resolve any authenticated mobile role first. Admin/client accounts can
+// browse the public app, but only an attendee profile owns favorite rows.
+checkAuthOptional();
+$auth_id = $_SESSION['auth_id'] ?? null;
+if (!$auth_id) {
+    $token = getBearerToken();
+    if ($token) $auth_id = validateBearerToken();
 }
 
+if (!$auth_id) {
+    http_response_code(401);
+    echo json_encode(['success' => false, 'message' => 'Please sign in to view favorites.']);
+    exit;
+}
+
+$stmt = $pdo->prepare('SELECT id FROM users WHERE user_auth_id = ? AND deleted_at IS NULL LIMIT 1');
+$stmt->execute([$auth_id]);
+$user_id = $stmt->fetchColumn();
 if (!$user_id) {
-    http_response_code(403);
-    echo json_encode(['success' => false, 'message' => 'Unauthorized. Please log in.']);
+    // A valid client/admin login is not an expired session. Such accounts do
+    // not have attendee favorites unless an attendee profile exists.
+    echo json_encode(['success' => true, 'events' => [], 'total' => 0, 'page' => 1, 'limit' => (int)($_GET['limit'] ?? 20)]);
     exit;
 }
 

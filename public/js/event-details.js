@@ -1,11 +1,18 @@
 document.addEventListener('DOMContentLoaded', async () => {
-    // Initialize Auth Controller
-    authController.init();
-    
     const urlParams = new URLSearchParams(window.location.search);
     const eventId = urlParams.get('id');
     const eventTag = urlParams.get('event'); // Fallback for old links
     const clientName = urlParams.get('client');
+
+    // Legacy shared URLs use the server-rendered event page, not the old
+    // client-side loading shell which could display a generic system error.
+    if (!eventId && eventTag && /^[A-Za-z0-9_-]{1,150}$/.test(eventTag)) {
+        window.location.replace('/e/' + encodeURIComponent(eventTag));
+        return;
+    }
+
+    // Initialize auth only after legacy shared links have been redirected.
+    authController.init();
 
     // Capture referral if client is in URL
     if (clientName) {

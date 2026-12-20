@@ -8,6 +8,7 @@ error_reporting(0); // Suppress warnings for clean JSON output
 ini_set('display_errors', 0);
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../includes/helpers/entity-resolver.php';
+require_once __DIR__ . '/../../includes/helpers/client-onboarding.php';
 
 // Polyfill for getallheaders() - required for InfinityFree and some shared hosting
 if (!function_exists('getallheaders')) {
@@ -48,7 +49,11 @@ if (!$portal) {
         $portal = 'admin';
     } elseif (strpos($referer, '/client/') !== false) {
         $portal = 'client';
-    } else {
+    } elseif (!empty($_COOKIE['EVENTRA_ADMIN_SESS'])) {
+        $portal = 'admin';
+    } elseif (!empty($_COOKIE['EVENTRA_CLIENT_SESS'])) {
+        $portal = 'client';
+    } elseif (!empty($_COOKIE['EVENTRA_USER_SESS'])) {
         $portal = 'user';
     }
 }
@@ -88,34 +93,33 @@ if ($sessionRole === 'admin') {
     $user_id = $_SESSION['user_id'] ?? null;
 }
 
-// Fallback to Bearer Token if session token is not set
-if (!$token) {
-    $authHeader = $headers['Authorization'] 
-        ?? $headers['authorization'] 
-        ?? $_SERVER['HTTP_AUTHORIZATION'] 
-        ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] 
-        ?? '';
-    if (preg_match('/Bearer\s(\S+)/', $authHeader, $matches)) {
-        $token = $matches[1];
-    } elseif (!empty($headers['X-Access-Token'])) {
-        $token = $headers['X-Access-Token'];
-    } elseif (!empty($headers['x-access-token'])) {
-        $token = $headers['x-access-token'];
-    } elseif (!empty($_SERVER['HTTP_X_ACCESS_TOKEN'])) {
-        $token = $_SERVER['HTTP_X_ACCESS_TOKEN'];
-    } elseif (!empty($_GET['token'])) {
-        $token = $_GET['token'];
-    }
+// Mobile Bearer credentials are authoritative. Never let an older browser
+// session cookie override the token that the app explicitly sent.
+$authHeader = $headers['Authorization']
+    ?? $headers['authorization']
+    ?? $_SERVER['HTTP_AUTHORIZATION']
+    ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION']
+    ?? '';
+$bearerToken = null;
+if (preg_match('/Bearer\s+(\S+)/i', $authHeader, $matches)) {
+    $bearerToken = $matches[1];
+} elseif (!empty($headers['X-Access-Token'])) {
+    $bearerToken = $headers['X-Access-Token'];
+} elseif (!empty($headers['x-access-token'])) {
+    $bearerToken = $headers['x-access-token'];
+} elseif (!empty($_SERVER['HTTP_X_ACCESS_TOKEN'])) {
+    $bearerToken = $_SERVER['HTTP_X_ACCESS_TOKEN'];
+} elseif (!empty($_SERVER['HTTP_ACCESS_TOKEN'])) {
+    $bearerToken = $_SERVER['HTTP_ACCESS_TOKEN'];
+} elseif (!empty($_SERVER['HTTP_X_EVENTRA_TOKEN'])) {
+    $bearerToken = $_SERVER['HTTP_X_EVENTRA_TOKEN'];
 }
-
-if (!$token) {
-    $token = $sessionToken;
-}
+$token = $bearerToken ?: ($_GET['token'] ?? $_SESSION['auth_token'] ?? null);
 
 // Portal is only an expected-role restriction, never proof of identity.
-$expectedRole = in_array($portal, ['admin', 'client', 'user'], true)
+$expectedRole = in_array($portal, ['admin', 'client'], true)
     ? $portal
-    : null;
+    : null; // Shared user homepage accepts every valid role.
 
 // Always derive identity and role from the actual access token.
 if ($token) {
@@ -209,7 +213,10 @@ try {
         exit;
     }
 
-    // Update last_seen heartbeat
+    // Sliding 30-day renewal applies here too: this endpoint validates the
+    // mobile client session directly and does not pass through auth middleware.
+    $pdo->prepare("UPDATE auth_tokens SET expires_at = DATE_ADD(NOW(), INTERVAL 30 DAY) WHERE token = ? AND auth_id = ? AND type = 'access' AND COALESCE(revoked, 0) = 0")
+        ->execute([$token, $account['id']]);
     $pdo->prepare("UPDATE auth_accounts SET last_seen = NOW() WHERE id = ?")->execute([$account['id']]);
 
     $user = resolveEntity($account['id'], $account['role']) ?? resolveEntity($account['email'], $account['role']);
@@ -240,8 +247,15 @@ try {
         session_write_close();
     }
 
+    $clientOnboarding = null;
+    if (strtolower($account['role']) === 'client') {
+        $clientOnboarding = getClientOnboardingStatus($pdo, (int) ($user['profile_id'] ?? $user_id));
+    }
+
     echo json_encode([
         'success' => true,
+        'message' => ($clientOnboarding && !$clientOnboarding['can_create_events']) ? $clientOnboarding['notice'] : 'Session valid',
+        'onboarding' => $clientOnboarding,
         'user' => [
             'id'            => $user['id'],
             'profile_id'    => $user['profile_id'] ?? $user_id,
@@ -249,6 +263,9 @@ try {
             'email'         => $user['email'],
             'phone'         => $user['phone'] ?? null,
             'role'          => $user['role'],
+            'verification_status' => $user['verification_status'] ?? null,
+            'admin_status' => $clientOnboarding['admin_status'] ?? null,
+            'onboarding' => $clientOnboarding,
             'dob'           => $user['dob'] ?? null,
             'gender'        => $user['gender'] ?? null,
             'country'       => $user['country'] ?? null,

@@ -95,7 +95,9 @@ foreach ($files as $jobFile) {
 
         error_log("[process-ticket-queue.php] Processing job for reference: $reference");
 
+        $failedEmailIndexes = [];
         foreach ($barcodes as $index => $barcode) {
+            $ticketEmailFailed = false;
             try {
                 $ticketDataForLoop = array_merge($ticketData, [
                     'barcode' => $barcode,
@@ -134,10 +136,18 @@ foreach ($files as $jobFile) {
                 foreach (array_unique($ticketRecipients) as $emailRecipient) {
                     if (!filter_var($emailRecipient, FILTER_VALIDATE_EMAIL)) continue;
                     try {
-                        EmailHelper::sendTicketEmailFull($emailRecipient, $sendData);
+                        $emailResult = EmailHelper::sendTicketEmailFull($emailRecipient, $sendData);
+                        if (empty($emailResult['success'])) {
+                            $ticketEmailFailed = true;
+                            error_log("[process-ticket-queue.php] Email delivery failed for $emailRecipient, ticket $barcode, reference $reference: " . ($emailResult['message'] ?? 'unknown error'));
+                        }
                     } catch (Throwable $e) {
+                        $ticketEmailFailed = true;
                         error_log("[process-ticket-queue.php] Email send failed for $emailRecipient, ticket $barcode, reference $reference: " . $e->getMessage());
                     }
+                }
+                if ($ticketEmailFailed) {
+                    $failedEmailIndexes[] = $index;
                 }
 
             } catch (\Throwable $genError) {
@@ -156,7 +166,9 @@ foreach ($files as $jobFile) {
             }
         }
 
-        // Send notifications after all QR codes are generated
+        // Send notifications after all QR codes are generated. A retry-only
+        // job handles only email delivery and must not duplicate notifications.
+        if (empty($jobData['email_retry_only'])) {
         try {
             // Send SMS
             if (!empty($user_phone) && !empty($ticketData['user_name']) && !empty($ticketData['event_name'])) {
@@ -187,9 +199,39 @@ foreach ($files as $jobFile) {
         } catch (Exception $e) {
             error_log("[process-ticket-queue.php] Notification failed for reference $reference: " . $e->getMessage());
         }
+        }
 
-        // Remove processed job file
-        @unlink($jobFile);
+        // Keep only failed ticket emails for a bounded background retry. This
+        // prevents successful recipients from receiving duplicate tickets.
+        if (!empty($failedEmailIndexes) && !isset($globalJobData)) {
+            $retryCount = (int) ($jobData['retry_count'] ?? 0) + 1;
+            if ($retryCount <= 3) {
+                $retryJob = $jobData;
+                $retryJob['email_retry_only'] = true;
+                $retryJob['retry_count'] = $retryCount;
+                foreach (['barcodes', 'ticket_ids', 'ticket_owner_ids', 'ticket_owner_names', 'ticket_owner_emails', 'ticket_owner_auth_ids'] as $parallelKey) {
+                    if (isset($retryJob[$parallelKey]) && is_array($retryJob[$parallelKey])) {
+                        $retryJob[$parallelKey] = array_values(array_intersect_key($retryJob[$parallelKey], array_flip($failedEmailIndexes)));
+                    }
+                }
+                $written = file_put_contents($jobFile, json_encode($retryJob, JSON_UNESCAPED_SLASHES), LOCK_EX);
+                if ($written === false) {
+                    error_log('[process-ticket-queue.php] Could not persist failed ticket-email retry for ' . $reference);
+                    @rename($jobFile, str_replace('.json', '.email-failed.json', $jobFile));
+                } else {
+                    error_log('[process-ticket-queue.php] Queued ticket-email retry ' . $retryCount . '/3 for ' . $reference);
+                    if (function_exists('exec')) {
+                        $cmd = 'sleep 20; ' . escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__FILE__) . ' > /dev/null 2>&1 &';
+                        @exec('(' . $cmd . ')');
+                    }
+                }
+            } else {
+                error_log('[process-ticket-queue.php] Ticket email retry limit reached for ' . $reference);
+                @rename($jobFile, str_replace('.json', '.email-failed.json', $jobFile));
+            }
+        } else {
+            @unlink($jobFile);
+        }
         $jobCount++;
 
     } catch (Throwable $e) {

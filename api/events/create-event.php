@@ -11,6 +11,7 @@ require_once '../../config/env-loader.php';
 require_once '../utils/notification-helper.php';
 
 require_once '../../includes/middleware/auth.php';
+require_once '../../includes/helpers/client-onboarding.php';
 require_once '../../includes/helpers/email-helper.php'; // Included to ensure autoloader guard is active globally
 require_once '../utils/notification-helper.php';
 
@@ -137,11 +138,7 @@ try {
         throw new Exception("Client profile not found for this account.");
     }
 
-    if ($client_data['verification_status'] !== 'verified') {
-        http_response_code(403);
-        echo json_encode(['success' => false, 'message' => 'Unauthorized: Your account must be verified by an administrator before you can create events.']);
-        exit;
-    }
+    requireApprovedClientForEvents($pdo, (int) $client_data['id']);
 
     $real_client_id = $client_data['id'];
     $raw_client_name = $client_data['name'] ?? 'client';
@@ -526,8 +523,14 @@ try {
         'Taraba' => ['lat' => 7.8927, 'lng' => 10.7423], 'Yobe' => ['lat' => 12.2939, 'lng' => 11.4390], 
         'Zamfara' => ['lat' => 12.1222, 'lng' => 6.2236]
     ];
-    $latitude = isset($state_centroids[$state]) ? floatval($state_centroids[$state]['lat']) : 0.0;
-    $longitude = isset($state_centroids[$state]) ? floatval($state_centroids[$state]['lng']) : 0.0;
+    // Multi-state events store comma-separated states. Resolve coordinates
+    // from the first selected state instead of looking up the entire list
+    // (which would always fall back to 0,0).
+    $coordinate_state = trim(explode(',', (string) $state)[0] ?? '');
+    $latitude = isset($state_centroids[$coordinate_state])
+        ? (float) $state_centroids[$coordinate_state]['lat'] : 0.0;
+    $longitude = isset($state_centroids[$coordinate_state])
+        ? (float) $state_centroids[$coordinate_state]['lng'] : 0.0;
 
     // Date cap: event_date must be within 365 days from today
     if (!empty($event_date) && strtotime($event_date) > strtotime('+365 days')) {
@@ -853,6 +856,21 @@ try {
     // Email delivery is best-effort and must not turn a successful create into a 500.
     if ($status === 'published' && !$is_private) {
         try {
+            // Confirm the organizer directly as well as notifying attendees.
+            $organizerStmt = $pdo->prepare("SELECT name, email FROM clients WHERE id = ? LIMIT 1");
+            $organizerStmt->execute([$client_id]);
+            $organizer = $organizerStmt->fetch(PDO::FETCH_ASSOC);
+            if ($organizer && !empty($organizer['email'])) {
+                $safeOrganizer = htmlspecialchars((string) ($organizer['name'] ?? 'Client'), ENT_QUOTES, 'UTF-8');
+                $safeEventName = htmlspecialchars((string) $event_name, ENT_QUOTES, 'UTF-8');
+                $organizerBody = EmailHelper::brandEmailHeaderHtml('20px')
+                    . "<div style='font-family:Arial,sans-serif;max-width:600px;margin:auto;padding:20px;'><h2>Your event is now published</h2><p>Hi {$safeOrganizer},</p><p><strong>{$safeEventName}</strong> is now live on EventOut.</p></div>";
+                $organizerResult = EmailHelper::sendEmail($organizer['email'], "Your Event Is Now Published: {$event_name}", $organizerBody);
+                if (empty($organizerResult['success'])) {
+                    error_log('[CreateEvent] Organizer publish email failed for event ' . $event_id . ': ' . ($organizerResult['message'] ?? 'unknown error'));
+                }
+            }
+
             // Every stored user email gets the alert — login state is irrelevant.
             $usersStmt = $pdo->prepare("SELECT u.id, u.name, a.email FROM users u JOIN auth_accounts a ON a.id = u.user_auth_id WHERE a.email IS NOT NULL AND a.email <> ''");
             $usersStmt->execute();

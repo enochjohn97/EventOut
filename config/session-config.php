@@ -30,7 +30,7 @@ ini_set('session.cookie_secure', $_isHttps ? '1' : '0');
     }
 
 // Default timeout (can be overridden by roles)
-$timeout_duration = 7200; // 2 hours inactivity timeout
+$timeout_duration = 2592000; // 30 days inactivity timeout
 
 ini_set('session.cookie_lifetime', $timeout_duration); // Set cookie lifetime to match timeout
 ini_set('session.gc_maxlifetime', $timeout_duration);

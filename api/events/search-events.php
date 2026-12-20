@@ -6,6 +6,10 @@
  */
 
 header('Content-Type: application/json');
+// EVENTOUT_FRESH_API_RESPONSE_V1: event data must be fetched fresh by web/mobile clients.
+header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+header('Pragma: no-cache');
+header('Expires: 0');
 header('Cache-Control: no-cache, no-store, must-revalidate');
 header('Pragma: no-cache');
 header('Expires: 0');
@@ -261,6 +265,14 @@ try {
             $meta = json_decode($ev['metadata'], true);
             if (is_array($meta)) $ev = array_merge($ev, $meta);
         }
+        // MOBILE_ADS_ONLY_PRESENTATION_V1: explicit mobile price/action contract.
+        $isAdsOnly = (($ev['listing_type'] ?? '') === 'ads_only');
+        $ev['is_ads_only'] = $isAdsOnly;
+        $ev['price_display_text'] = $isAdsOnly ? 'Advertisement' : null;
+        $ev['price_label'] = $isAdsOnly ? 'Advertisement' : 'Ticket Price';
+        $ev['can_purchase_tickets'] = !$isAdsOnly;
+        $ev['show_get_ticket_button'] = !$isAdsOnly;
+        $ev['show_get_for_someone_else_button'] = !$isAdsOnly;
         if ($user_role !== 'admin') {
             unset($ev['is_boosted']);
             unset($ev['priority']); // legacy column

@@ -39,6 +39,8 @@ if (session_status() !== PHP_SESSION_ACTIVE && session_name() !== $sessionName) 
 header('Content-Type: application/json');
 
 require_once __DIR__ . '/../../config/database.php';
+require_once __DIR__ . '/../../includes/helpers/auth-token-helper.php';
+require_once __DIR__ . '/../../includes/helpers/client-onboarding.php';
 require_once __DIR__ . '/../../server/config.php';
 require_once __DIR__ . '/../../includes/helpers/entity-resolver.php';
 
@@ -74,9 +76,10 @@ try {
     // For admin logins, usernames are stored lowercase — retry the lookup with
     // a lowercased identity so 'Admin' still matches 'admin' (emails stay
     // case-insensitive at the DB level for clients/users).
-    $user = resolveEntity($identity, $intent);
+    // Resolve the account by identity first; portal intent must not hide an existing account with another valid role.
+    $user = resolveEntity($identity);
     if (!$user && $intent === 'admin') {
-        $user = resolveEntity(strtolower($identity), $intent);
+        $user = resolveEntity(strtolower($identity));
     }
 
     if (!$user) {
@@ -91,10 +94,10 @@ try {
     $effectiveIntent = strtolower($intent);
 
     // Enforce role-specific portal entry
-    if ($userRole !== $effectiveIntent) {
+    // Shared user/mobile entry accepts any genuine role; the resolved DB role controls access.
+    if (!in_array($userRole, ['admin', 'client', 'user'], true) || ($effectiveIntent !== 'user' && $userRole !== $effectiveIntent)) {
         logSecurityEvent($user['id'], $identity, 'login_failure', 'password', "Role mismatch: User is $userRole but tried as $effectiveIntent");
-        $targetPortal = ucfirst($userRole);
-        echo json_encode(['success' => false, 'message' => "Access denied. This is a $targetPortal account. Please use the appropriate portal."]);
+        echo json_encode(['success' => false, 'message' => 'This account cannot use this sign-in option. Please use the correct sign-in details.']);
         exit;
     }
 
@@ -173,27 +176,17 @@ try {
         $pdo->prepare("UPDATE auth_accounts SET failed_attempts = 0, last_login_at = NOW(), is_online = 1 WHERE id = ?")->execute([$user['id']]);
 
         // Update role-specific status when user logs in
-        if ($userRole === 'client') {
-            // Long-lived client token: the organizer phone app refreshes it
-            // silently, but it must survive longer than a single evening.
-            $expires_in = '+30 days';
-        } elseif ($userRole === 'admin') {
-            $expires_in = '+2 hours';
-        } else {
-            $expires_in = $remember_me ? '+30 days' : '+7 days'; 
-        }
+        // 30-day access-token lifetime for admin, client and user accounts.
+        $expires_in = '+30 days';
         $expires_at = date('Y-m-d H:i:s', strtotime($expires_in));
 
         // Generate a new access token
         $token = bin2hex(random_bytes(32));
 
-        // Delete old tokens for this auth identity
-        $stmt = $pdo->prepare("DELETE FROM auth_tokens WHERE auth_id = ?");
-        $stmt->execute([$user['id']]);
-
-        // Store new token in database
+        // Preserve other active devices; keep at most five recent 30-day sessions.
         $stmt = $pdo->prepare("INSERT INTO auth_tokens (auth_id, token, expires_at, type) VALUES (?, ?, ?, 'access')");
         $stmt->execute([$user['id'], $token, $expires_at]);
+        pruneRecentAccessTokens($pdo, (int) $user['id'], 5);
 
         // 4. Set Entity-Scoped Session
         $expectedSessionName = 'EVENTRA_USER_SESS';
@@ -298,11 +291,12 @@ try {
             }
         }
 
-        // Role-Based Redirects (absolute paths for JS redirect)
-        $redirect = '/index.html'; // Default for users
-        if ($userRole === 'admin') {
+        // Redirect according to the portal used to sign in, not the account role.
+        // Admins and clients using the public users homepage must remain there.
+        $redirect = '/index.html';
+        if ($intent !== 'user' && $userRole === 'admin') {
             $redirect = '/admin/dashboard.html';
-        } elseif ($userRole === 'client') {
+        } elseif ($intent !== 'user' && $userRole === 'client') {
             $redirect = '/client/dashboard.html';
         }
 
@@ -321,11 +315,16 @@ try {
             $stmtProfile->execute([$profileId]);
             $freshProfile = $stmtProfile->fetch(PDO::FETCH_ASSOC) ?: [];
         }
+        $clientOnboarding = null;
+        if ($userRole === 'client' && $profileId) {
+            $clientOnboarding = getClientOnboardingStatus($pdo, (int) $profileId);
+        }
 
         echo json_encode([
             'success' => true,
             'next_step' => 'complete',
-            'message' => 'Login successful',
+            'message' => ($clientOnboarding && !$clientOnboarding['can_create_events']) ? $clientOnboarding['notice'] : 'Login successful',
+            'onboarding' => $clientOnboarding,
             'role' => $userRole,
             'redirect' => $redirect,
             'user' => [
@@ -341,6 +340,9 @@ try {
                 'state' => $freshProfile['state'] ?? $user['state'] ?? null,
                 'country' => $freshProfile['country'] ?? $user['country'] ?? null,
                 'role' => $userRole,
+                'verification_status' => $freshProfile['verification_status'] ?? null,
+                'admin_status' => $freshProfile['admin_status'] ?? null,
+                'onboarding' => $clientOnboarding,
                 'custom_id' => $freshProfile['custom_id'] ?? $user['custom_id'] ?? null,
                 'bvn' => $freshProfile['bvn'] ?? $user['bvn'] ?? null,
                 'bvn_verified' => (int)(json_decode($freshProfile['metadata'] ?? '{}', true)['bvn_verified'] ?? 0),

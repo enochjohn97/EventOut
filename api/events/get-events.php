@@ -6,6 +6,10 @@
  */
 
 header('Content-Type: application/json');
+// EVENTOUT_FRESH_API_RESPONSE_V1: event data must be fetched fresh by web/mobile clients.
+header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+header('Pragma: no-cache');
+header('Expires: 0');
 // Prevent browsers/CDNs from caching this dynamic endpoint (avoids cross-client image leaks on login screen)
 header('Cache-Control: no-cache, no-store, must-revalidate');
 header('Pragma: no-cache');
@@ -479,6 +483,15 @@ try {
             $meta = json_decode($ev['metadata'], true);
             if (is_array($meta)) $ev = array_merge($ev, $meta);
         }
+        // MOBILE_ADS_ONLY_PRESENTATION_V1: expose explicit display/action flags.
+        // Keep numeric price fields unchanged for backwards compatibility.
+        $isAdsOnly = (($ev['listing_type'] ?? '') === 'ads_only');
+        $ev['is_ads_only'] = $isAdsOnly;
+        $ev['price_display_text'] = $isAdsOnly ? 'Advertisement' : null;
+        $ev['price_label'] = $isAdsOnly ? 'Advertisement' : 'Ticket Price';
+        $ev['can_purchase_tickets'] = !$isAdsOnly;
+        $ev['show_get_ticket_button'] = !$isAdsOnly;
+        $ev['show_get_for_someone_else_button'] = !$isAdsOnly;
         $capacity = [];
         $remaining = [];
         $used = $tierCounts[(int) ($ev['id'] ?? 0)] ?? [];

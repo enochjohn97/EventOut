@@ -6,6 +6,10 @@
  */
 
 header('Content-Type: application/json');
+// EVENTOUT_FRESH_API_RESPONSE_V1: event data must be fetched fresh by web/mobile clients.
+header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+header('Pragma: no-cache');
+header('Expires: 0');
 header('Cache-Control: no-cache, no-store, must-revalidate');
 header('Pragma: no-cache');
 header('Expires: 0');
@@ -105,6 +109,18 @@ try {
             $event = array_merge($event, $meta);
         }
     }
+
+    // MOBILE_ADS_ONLY_PRESENTATION_V2: this is the detail endpoint used by the
+    // mobile preview sheet. Keep numeric price fields intact and expose a
+    // stable display/action contract for current and future mobile clients.
+    $isAdsOnly = (strtolower(trim((string) ($event['listing_type'] ?? ''))) === 'ads_only');
+    $event['listing_type'] = $isAdsOnly ? 'ads_only' : (string) ($event['listing_type'] ?? 'ticketed');
+    $event['is_ads_only'] = $isAdsOnly;
+    $event['price_display_text'] = $isAdsOnly ? 'Advertisement' : null;
+    $event['price_label'] = $isAdsOnly ? 'Advertisement' : 'Ticket Price';
+    $event['can_purchase_tickets'] = !$isAdsOnly;
+    $event['show_get_ticket_button'] = !$isAdsOnly;
+    $event['show_get_for_someone_else_button'] = !$isAdsOnly;
 
     // The legacy `priority` column defaults to "nearby" for every event. Never
     // use it as a badge; compute the public label against the viewer's state.

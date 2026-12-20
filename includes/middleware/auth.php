@@ -46,43 +46,36 @@ if (!function_exists('getallheaders')) {
  */
 function getBearerToken()
 {
-    // Method 1: Standard (often blocked by Apache on shared hosts)
-    if (!empty($_SERVER['HTTP_AUTHORIZATION'])) {
-        return str_replace('Bearer ', '', trim($_SERVER['HTTP_AUTHORIZATION']));
+    // Explicit credentials sent with THIS request are always authoritative.
+    // Mobile apps send Authorization and X-Access-Token. Read these before
+    // any token cached in a PHP session, which may belong to an older login.
+    if (!empty($_SERVER['HTTP_AUTHORIZATION']) && preg_match('/^Bearer\s+(\S+)$/i', trim($_SERVER['HTTP_AUTHORIZATION']), $m)) {
+        return $m[1];
     }
-    
-    // Method 2: Alternate key some hosts use
-    if (!empty($_SERVER['REDIRECT_HTTP_AUTHORIZATION'])) {
-        return str_replace('Bearer ', '', trim($_SERVER['REDIRECT_HTTP_AUTHORIZATION']));
+    if (!empty($_SERVER['REDIRECT_HTTP_AUTHORIZATION']) && preg_match('/^Bearer\s+(\S+)$/i', trim($_SERVER['REDIRECT_HTTP_AUTHORIZATION']), $m)) {
+        return $m[1];
     }
-    
-    // Method 3: Apache fallback via mod_rewrite (requires .htaccess rule)
-    if (!empty($_SERVER['HTTP_ACCESS_TOKEN'])) {
-        return trim($_SERVER['HTTP_ACCESS_TOKEN']);
+    foreach (['HTTP_X_ACCESS_TOKEN', 'HTTP_ACCESS_TOKEN', 'HTTP_X_EVENTRA_TOKEN'] as $serverKey) {
+        if (!empty($_SERVER[$serverKey])) return trim((string)$_SERVER[$serverKey]);
     }
 
-    // Method 3b: Direct custom headers (standard on some environments)
-    if (!empty($_SERVER['HTTP_X_ACCESS_TOKEN'])) {
-        return trim($_SERVER['HTTP_X_ACCESS_TOKEN']);
-    }
-
-    if (!empty($_SERVER['HTTP_X_EVENTRA_TOKEN'])) {
-        return trim($_SERVER['HTTP_X_EVENTRA_TOKEN']);
-    }
-
-    // Method 4: From session (if token was stored at login)
-    if (!empty($_SESSION['api_token'])) {
-        return $_SESSION['api_token'];
-    }
-
-    // Traditional getallheaders fallback
+    // Some SAPIs expose request headers only through getallheaders().
     if (function_exists('getallheaders')) {
         $headers = getallheaders();
-        $authHeader = $headers['Authorization'] ?? $headers['authorization'] ?? null;
-        if ($authHeader && preg_match('/Bearer\s+(.*)$/i', $authHeader, $matches)) {
-            return $matches[1];
+        foreach (['Authorization', 'authorization'] as $key) {
+            $value = $headers[$key] ?? null;
+            if ($value && preg_match('/^Bearer\s+(\S+)$/i', trim($value), $m)) return $m[1];
+        }
+        foreach (['X-Access-Token', 'x-access-token', 'Access-Token', 'access-token', 'X-Eventra-Token'] as $key) {
+            if (!empty($headers[$key])) return trim((string)$headers[$key]);
         }
     }
+
+    // Only use a PHP-session token when the current request supplied no
+    // explicit credential. This preserves browser sessions without allowing
+    // stale cached values to shadow fresh mobile credentials.
+    if (!empty($_SESSION['api_token'])) return (string)$_SESSION['api_token'];
+    if (!empty($_SESSION['auth_token'])) return (string)$_SESSION['auth_token'];
 
     return null;
 }
@@ -135,7 +128,12 @@ function validateBearerToken($requiredRole = null)
             }
         }
 
-        // Update last_seen timestamp
+        // Sliding 30-day mobile/web access-token lifetime. Extend only the
+        // exact token that was just validated, and only while it remains active.
+        // This prevents an active app session from expiring after a fixed 30 days.
+        $pdo->prepare("UPDATE auth_tokens SET expires_at = DATE_ADD(NOW(), INTERVAL 30 DAY) WHERE token = ? AND auth_id = ? AND type = 'access' AND COALESCE(revoked, 0) = 0")
+            ->execute([getBearerToken(), $result['auth_id']]);
+
         $pdo->prepare("UPDATE auth_accounts SET last_seen = NOW() WHERE id = ?")
             ->execute([$result['auth_id']]);
 
@@ -162,11 +160,14 @@ function checkAuth($requiredRole = null)
         require_once __DIR__ . '/../../server/config.php';
     }
 
-    // 1. Check if native PHP session already has the authenticated user data
-    $role = $_SESSION['role'] ?? null;
+    // 1. Prefer an explicitly supplied mobile/API Bearer token over any
+    // browser session cookie. A stale cookie must never override the account
+    // whose token the mobile app sent, even when both accounts share a role.
+    $hasBearerCredential = (getBearerToken() !== null && getBearerToken() !== '');
+    $role = $hasBearerCredential ? null : ($_SESSION['role'] ?? null);
     $userId = null;
-    
-    if ($role) {
+
+    if (!$hasBearerCredential && $role) {
         // Strict Role Verification Hardening
         if ($requiredRole && (is_array($requiredRole) ? !in_array($role, $requiredRole) : $role !== $requiredRole)) {
             $userId = null;
@@ -265,12 +266,16 @@ function checkAuth($requiredRole = null)
     if (!$userId || !$hasAuthorizedRole) {
         // Check if it's an API request first to avoid redirect loops on AJAX calls
         if (strpos($_SERVER['REQUEST_URI'], '/api/') !== false || (isset($_SERVER['HTTP_ACCEPT']) && strpos($_SERVER['HTTP_ACCEPT'], 'application/json') !== false)) {
-            http_response_code(403);
+            // Missing/expired authentication is 401; reserve 403 for a
+            // signed-in account that lacks the endpoint's required role.
+            http_response_code(!$userId ? 401 : 403);
             header('Content-Type: application/json');
-            $reason = !$userId ? 'Session expired or invalid token' : 'Insufficient permissions';
+            $reason = !$userId
+                ? 'Your session has expired. Please sign in again.'
+                : 'You do not have permission to access this. Please use the correct account.';
             echo json_encode([
-                'success' => false, 
-                'message' => "Unauthorized: $reason. Please log in again."
+                'success' => false,
+                'message' => $reason
             ]);
             exit;
         }
@@ -354,8 +359,13 @@ function checkAuthOptional()
         require_once __DIR__ . '/../../server/config.php';
     }
 
-    // Try Bearer token first (same logic as checkAuth but non-terminating)
-    $auth_id = validateBearerToken();
+    // An explicit Bearer credential is authoritative. If it is invalid,
+    // do not silently fall back to a different browser-cookie identity.
+    $hasBearerCredential = (getBearerToken() !== null && getBearerToken() !== '');
+    $auth_id = $hasBearerCredential ? validateBearerToken() : null;
+    if ($hasBearerCredential && !$auth_id) {
+        return null;
+    }
     if ($auth_id) {
         try {
             if (!function_exists('getPDO')) {

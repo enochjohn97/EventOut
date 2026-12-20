@@ -8,6 +8,7 @@
 
 header('Content-Type: application/json');
 require_once '../../config/database.php';
+require_once __DIR__ . '/../../includes/helpers/nigerian-phone.php';
 require_once '../../includes/middleware/auth.php';
 
 $client_id = checkAuth('client');
@@ -35,20 +36,14 @@ $existing = $stmt_existing->fetch() ?: [];
 // ── Fields fallback to existing if empty (fixes data wipe on partial update) ──
 $name           = isset($_POST['name']) && trim($_POST['name']) !== '' ? trim($_POST['name']) : ($existing['name'] ?? '');
 $business_name  = isset($_POST['business_name']) && trim($_POST['business_name']) !== '' ? trim($_POST['business_name']) : ($existing['business_name'] ?? '');
-$phone          = isset($_POST['phone']) && trim($_POST['phone']) !== '' ? trim($_POST['phone']) : ($existing['phone'] ?? '');
-
-// Validate phone: 11 digits local (0801...) or 13 digits international (+234801...)
-if ($phone !== '') {
-    $hasPlus = str_starts_with($phone, '+');
-    $digits  = preg_replace('/\D/', '', $phone);
-    $isLocal = (bool)preg_match('/^0[789][01]\d{8}$/', $digits);
-    $isIntl  = (bool)preg_match('/^234[789][01]\d{8}$/', $digits);
-    $valid   = $hasPlus ? $isIntl : ($isLocal || $isIntl);
-    if (!$valid) {
-        http_response_code(422);
-        echo json_encode(['success' => false, 'message' => 'Phone must be 11 digits (08012345678) or international format (+2348012345678).']);
-        exit;
-    }
+$phoneInput = isset($_POST['phone']) && trim($_POST['phone']) !== ''
+    ? trim($_POST['phone'])
+    : (string)($existing['phone'] ?? '');
+$phone = normalizeNigerianProfilePhone($phoneInput);
+if ($phone === null) {
+    http_response_code(422);
+    echo json_encode(['success' => false, 'message' => 'Phone must be 11 digits or 13 digits with the +234 country code.']);
+    exit;
 }
 $address        = isset($_POST['address']) && trim($_POST['address']) !== '' ? trim($_POST['address']) : ($existing['address'] ?? '');
 $city           = isset($_POST['city']) && trim($_POST['city']) !== '' ? trim($_POST['city']) : ($existing['city'] ?? '');

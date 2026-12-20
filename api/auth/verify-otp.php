@@ -10,6 +10,7 @@
 
 header('Content-Type: application/json');
 require_once __DIR__ . '/../../config/database.php';
+require_once __DIR__ . '/../../includes/helpers/auth-token-helper.php';
 require_once __DIR__ . '/../../server/config.php';
 require_once __DIR__ . '/../../includes/helpers/entity-resolver.php';
 
@@ -107,11 +108,10 @@ if ($intent === 'client_login_otp') {
         // token look expired to the auth middleware.
         $token = bin2hex(random_bytes(32));
 
-        // Delete old access tokens
-        $pdo->prepare("DELETE FROM auth_tokens WHERE auth_id = ? AND type = 'access'")->execute([$auth_id]);
-        // Insert new access token
+        // Keep existing mobile sessions on other devices; cap at five active sessions.
         $stmt = $pdo->prepare("INSERT INTO auth_tokens (auth_id, token, expires_at, type) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 30 DAY), 'access')");
         $stmt->execute([$auth_id, $token]);
+        pruneRecentAccessTokens($pdo, (int) $auth_id, 5);
 
         // 8. Initialize session — close any auto-started session with the wrong
         //    name first (PHP ignores session_name() while a session is active,
@@ -248,7 +248,7 @@ try {
 
             // Create auth_account
             $username = explode('@', $email)[0] . '_' . substr(bin2hex(random_bytes(2)), 0, 4);
-            $stmt = $pdo->prepare("INSERT INTO auth_accounts (email, password, role, auth_provider, is_active, username) VALUES (?, ?, ?, 'local', 1, ?)");
+            $stmt = $pdo->prepare("INSERT INTO auth_accounts (email, password, role, auth_provider, is_active, username, email_verified_at) VALUES (?, ?, ?, 'local', 1, ?, NOW())");
             $stmt->execute([$email, $hashedPassword, $role, $username]);
             $auth_id = $pdo->lastInsertId();
 
@@ -318,8 +318,9 @@ try {
 
             // Generate access token
             $token = bin2hex(random_bytes(32));
-            $expires_at_token = date('Y-m-d H:i:s', strtotime('+2 hours'));
-            $pdo->prepare("INSERT INTO auth_tokens (auth_id, token, expires_at, type) VALUES (?, ?, ?, 'access')")->execute([$auth_id, $token, $expires_at_token]);
+            // All authenticated mobile roles receive the same 30-day
+            // access-token lifetime; use the database clock to avoid skew.
+            $pdo->prepare("INSERT INTO auth_tokens (auth_id, token, expires_at, type) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 30 DAY), 'access')")->execute([$auth_id, $token]);
             $_SESSION['auth_token'] = $token;
 
             echo json_encode([

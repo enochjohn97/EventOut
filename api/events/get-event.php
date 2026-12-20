@@ -6,6 +6,10 @@
  */
 
 header('Content-Type: application/json');
+// EVENTOUT_FRESH_API_RESPONSE_V1: event data must be fetched fresh by web/mobile clients.
+header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+header('Pragma: no-cache');
+header('Expires: 0');
 require_once '../../config/database.php';
 
 $event_id = $_GET['id'] ?? null;
@@ -138,6 +142,16 @@ try {
         }
 
         $event['listing_payment_paid'] = $paymentPaid;
+
+        // MOBILE_ADS_ONLY_PRESENTATION_V1: explicit mobile price/action contract.
+        // Keep `price` numeric; clients can render `price_display_text` directly.
+        $isAdsOnly = ($type === 'ads_only');
+        $event['is_ads_only'] = $isAdsOnly;
+        $event['price_display_text'] = $isAdsOnly ? 'Advertisement' : null;
+        $event['price_label'] = $isAdsOnly ? 'Advertisement' : 'Ticket Price';
+        $event['can_purchase_tickets'] = !$isAdsOnly;
+        $event['show_get_ticket_button'] = !$isAdsOnly;
+        $event['show_get_for_someone_else_button'] = !$isAdsOnly;
 
         echo json_encode(['success' => true, 'event' => $event]);
     } else {
