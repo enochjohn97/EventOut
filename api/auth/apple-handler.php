@@ -22,6 +22,7 @@ set_error_handler(function ($severity, $message, $file, $line) {
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../includes/helpers/entity-resolver.php';
 require_once __DIR__ . '/../../includes/helpers/apple-auth-helper.php';
+require_once __DIR__ . '/../../includes/helpers/auth-token-helper.php';
 require_once __DIR__ . '/../utils/id-generator.php';
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
@@ -281,13 +282,13 @@ try {
 
     $userRole = strtolower($user['role']);
     $token = bin2hex(random_bytes(32));
-    $expires_at = date('Y-m-d H:i:s', strtotime('+2 hours'));
-
-    $stmt = $pdo->prepare("DELETE FROM auth_tokens WHERE auth_id = ?");
-    $stmt->execute([$user['id']]);
+    // Match the mobile app's 30-day access-session policy. Keep other
+    // device sessions intact; only prune expired/revoked/older sessions.
+    $expires_at = date('Y-m-d H:i:s', strtotime('+30 days'));
 
     $stmt = $pdo->prepare("INSERT INTO auth_tokens (auth_id, token, expires_at, type) VALUES (?, ?, ?, 'access')");
     $stmt->execute([$user['id'], $token, $expires_at]);
+    pruneRecentAccessTokens($pdo, (int) $user['id'], 5);
 
     $pdo->prepare("UPDATE auth_accounts SET last_login_at = NOW(), is_online = 1 WHERE id = ?")->execute([$user['id']]);
 

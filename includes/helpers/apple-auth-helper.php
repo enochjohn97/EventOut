@@ -230,16 +230,23 @@ function getAppleAuthConfig(): array
 
     require_once dirname(__DIR__, 2) . '/config/env-loader.php';
     $envNames = [
-        'teamId' => 'APPLE_TEAM_ID',
-        'serviceId' => 'APPLE_SERVICE_ID',
-        'bundleId' => 'APPLE_BUNDLE_ID',
-        'keyId' => 'APPLE_KEY_ID',
-        'privateKey' => 'APPLE_PRIVATE_KEY',
-        'privateKeyPath' => 'APPLE_PRIVATE_KEY_PATH',
+        'teamId' => ['EVENTOUT_APPLE_TEAM_ID', 'APPLE_TEAM_ID'],
+        'serviceId' => ['EVENTOUT_APPLE_SERVICE_ID', 'APPLE_SERVICE_ID'],
+        'bundleId' => ['EVENTOUT_APPLE_BUNDLE_ID', 'APPLE_BUNDLE_ID'],
+        'keyId' => ['EVENTOUT_APPLE_KEY_ID', 'APPLE_KEY_ID'],
+        'privateKey' => ['EVENTOUT_APPLE_PRIVATE_KEY', 'APPLE_PRIVATE_KEY'],
+        'privateKeyPath' => ['EVENTOUT_APPLE_PRIVATE_KEY_PATH', 'APPLE_PRIVATE_KEY_PATH'],
     ];
     $config = [];
-    foreach ($envNames as $name => $envName) {
-        $config[$name] = trim((string) ($_ENV[$envName] ?? getenv($envName) ?: ''));
+    foreach ($envNames as $name => $candidates) {
+        $config[$name] = '';
+        foreach ($candidates as $envName) {
+            $value = $_ENV[$envName] ?? getenv($envName);
+            if (is_string($value) && trim($value) !== '') {
+                $config[$name] = trim($value);
+                break;
+            }
+        }
     }
 
     return $config;
@@ -261,7 +268,7 @@ function getAllowedAppleClientIds(): array
 }
 
 /**
- * Load the Apple Sign-In private key PEM from server-side configuration.
+ * Load the Apple Sign-In private key PEM from server-only environment configuration.
  */
 function getApplePrivateKeyPem(): string
 {
