@@ -153,7 +153,7 @@ class _ProfileCompleteScreenState extends State<ProfileCompleteScreen> {
 
   Future<void> _save() async {
     final valid = _formKey.currentState!.validate();
-    if (!valid || _dobValue == null || _gender == null || _selectedState == null || _cityValue.isEmpty) {
+    if (!valid) {
       _toast('Please fix the highlighted fields.', Colors.red);
       return;
     }
@@ -162,10 +162,10 @@ class _ProfileCompleteScreenState extends State<ProfileCompleteScreen> {
       name: _nameCtrl.text.trim(),
       email: _emailCtrl.text.trim(),
       phone: _phoneCtrl.text.replaceAll(RegExp(r'[^0-9]'), ''),
-      dob: _dobValue!,
-      gender: _gender!,
+      dob: _dobValue ?? '',
+      gender: _gender ?? '',
       country: 'Nigeria',
-      state: _selectedState!,
+      state: _selectedState ?? '',
       city: _cityValue,
       address: _addressCtrl.text.trim(),
     );
@@ -209,7 +209,7 @@ class _ProfileCompleteScreenState extends State<ProfileCompleteScreen> {
     );
   }
 
-  Widget _requiredField(
+  Widget _optionalField(
     String label,
     TextEditingController controller, {
     int maxLines = 1,
@@ -223,11 +223,6 @@ class _ProfileCompleteScreenState extends State<ProfileCompleteScreen> {
       ),
       autovalidateMode: AutovalidateMode.onUserInteraction,
       onChanged: (_) => setState(() {}),
-      validator: (value) {
-        final text = value?.trim() ?? '';
-        if (text.isEmpty) return 'Required';
-        return null;
-      },
     );
   }
 
@@ -322,12 +317,11 @@ class _ProfileCompleteScreenState extends State<ProfileCompleteScreen> {
                     onTap: _pickDate,
                     child: AbsorbPointer(
                       child: TextFormField(
-                        decoration: _fieldDecoration('Date of Birth *', filled: _dobValue != null).copyWith(
+                        decoration: _fieldDecoration('Date of Birth (optional)', filled: _dobValue != null).copyWith(
                           hintText: 'Tap to select',
                           suffixIcon: const Icon(Icons.calendar_today_outlined, size: 18),
                         ),
                         controller: TextEditingController(text: _dobValue ?? ''),
-                        validator: (_) => (_dobValue == null || _dobValue!.isEmpty) ? 'Required' : null,
                         autovalidateMode: AutovalidateMode.onUserInteraction,
                       ),
                     ),
@@ -336,14 +330,13 @@ class _ProfileCompleteScreenState extends State<ProfileCompleteScreen> {
                   DropdownButtonFormField<String>(
                     key: ValueKey('gender_$_gender'),
                     initialValue: _gender,
-                    decoration: _fieldDecoration('Gender *', filled: _gender != null),
+                    decoration: _fieldDecoration('Gender (optional)', filled: _gender != null),
                     items: const [
                       DropdownMenuItem(value: 'Male', child: Text('Male')),
                       DropdownMenuItem(value: 'Female', child: Text('Female')),
                       DropdownMenuItem(value: 'Other', child: Text('Other')),
                     ],
                     onChanged: (v) => setState(() => _gender = v),
-                    validator: (v) => (v == null || v.isEmpty) ? 'Required' : null,
                     autovalidateMode: AutovalidateMode.onUserInteraction,
                   ),
                   const SizedBox(height: 16),
@@ -358,7 +351,7 @@ class _ProfileCompleteScreenState extends State<ProfileCompleteScreen> {
                   DropdownButtonFormField<String>(
                     key: ValueKey('state_$_selectedState'),
                     initialValue: _selectedState,
-                    decoration: _fieldDecoration('State *', filled: _selectedState != null),
+                    decoration: _fieldDecoration('State (optional)', filled: _selectedState != null),
                     items: _kStates.map((s) => DropdownMenuItem(value: s, child: Text(s))).toList(),
                     onChanged: (v) => setState(() {
                       _selectedState = v;
@@ -366,14 +359,13 @@ class _ProfileCompleteScreenState extends State<ProfileCompleteScreen> {
                       _cityIsOther = false;
                       _cityOtherCtrl.clear();
                     }),
-                    validator: (v) => (v == null || v.isEmpty) ? 'Required' : null,
                     autovalidateMode: AutovalidateMode.onUserInteraction,
                   ),
                   const SizedBox(height: 16),
                   DropdownButtonFormField<String>(
                     key: ValueKey('city_${_selectedState}_${_cityIsOther ? "Other" : _selectedCity}'),
                     initialValue: _cityIsOther ? 'Other' : _selectedCity,
-                    decoration: _fieldDecoration('City *', filled: _selectedCity != null || _cityIsOther),
+                    decoration: _fieldDecoration('City (optional)', filled: _selectedCity != null || _cityIsOther),
                     items: [
                       ...(_selectedState != null ? (_kCities[_selectedState] ?? <String>[]) : <String>[])
                           .map((c) => DropdownMenuItem(value: c, child: Text(c))),
@@ -389,21 +381,19 @@ class _ProfileCompleteScreenState extends State<ProfileCompleteScreen> {
                         _cityOtherCtrl.clear();
                       }
                     }),
-                    validator: (v) => (v == null && !_cityIsOther) ? 'Required' : null,
                     autovalidateMode: AutovalidateMode.onUserInteraction,
                   ),
                   if (_cityIsOther) ...[
                     const SizedBox(height: 10),
                     TextFormField(
                       controller: _cityOtherCtrl,
-                      decoration: _fieldDecoration('Your City *', filled: _cityOtherCtrl.text.trim().isNotEmpty),
+                      decoration: _fieldDecoration('Your City (optional)', filled: _cityOtherCtrl.text.trim().isNotEmpty),
                       onChanged: (_) => setState(() {}),
-                      validator: (v) => (v == null || v.trim().isEmpty) ? 'Enter your city' : null,
                       autovalidateMode: AutovalidateMode.onUserInteraction,
                     ),
                   ],
                   const SizedBox(height: 16),
-                  _requiredField('Address *', _addressCtrl, maxLines: 3),
+                  _optionalField('Address (optional)', _addressCtrl, maxLines: 3),
                   const SizedBox(height: 32),
                   SizedBox(
                     width: double.infinity,

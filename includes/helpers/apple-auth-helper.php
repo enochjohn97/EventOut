@@ -219,11 +219,7 @@ function verifyAppleIdentityToken(string $jwt, array $allowedAudiences): array
 }
 
 /**
- * Read the Apple Sign-In configuration from
- * mobile/lib/users/services/apple_auth_service.dart (AppleAuthConfig).
- *
- * Values are stored there as Dart `static const String` fields and are filled
- * in manually. No .env values are used for Apple Sign-In.
+ * Read Apple Sign-In credentials from server-side environment configuration.
  */
 function getAppleAuthConfig(): array
 {
@@ -232,35 +228,18 @@ function getAppleAuthConfig(): array
         return $config;
     }
 
-    $names = ['teamId', 'serviceId', 'bundleId', 'keyId', 'privateKey', 'privateKeyPath'];
-    $config = array_fill_keys($names, '');
-
-    $file = dirname(__DIR__, 2) . '/mobile/lib/users/services/apple_auth_service.dart';
-    $source = is_file($file) ? @file_get_contents($file) : false;
-    if (!is_string($source) || $source === '') {
-        return $config;
-    }
-
-    foreach ($names as $name) {
-        $quoted = preg_quote($name, '/');
-        $pattern = '/static\s+const\s+String\s+' . $quoted . '\s*=\s*(?:' . "'''(.*?)'''" . '|"""(.*?)"""' . "|'((?:\\\\.|[^'\\\\])*)'" . '|"((?:\\\\.|[^"\\\\])*)"' . ')\s*;/s';
-        if (!preg_match($pattern, $source, $match)) {
-            continue;
-        }
-
-        $raw = '';
-        for ($i = 1; $i <= 4; $i++) {
-            if (isset($match[$i]) && $match[$i] !== '') {
-                $raw = $match[$i];
-                break;
-            }
-        }
-
-        // Decode Dart string escapes (e.g. \n in the private key PEM).
-        $raw = str_replace(['\\r\\n', '\\n', '\\r', '\\t'], ["\n", "\n", "\n", "\t"], $raw);
-        $raw = str_replace(["\\'", '\\"'], ["'", '"'], $raw);
-
-        $config[$name] = trim($raw);
+    require_once dirname(__DIR__, 2) . '/config/env-loader.php';
+    $envNames = [
+        'teamId' => 'APPLE_TEAM_ID',
+        'serviceId' => 'APPLE_SERVICE_ID',
+        'bundleId' => 'APPLE_BUNDLE_ID',
+        'keyId' => 'APPLE_KEY_ID',
+        'privateKey' => 'APPLE_PRIVATE_KEY',
+        'privateKeyPath' => 'APPLE_PRIVATE_KEY_PATH',
+    ];
+    $config = [];
+    foreach ($envNames as $name => $envName) {
+        $config[$name] = trim((string) ($_ENV[$envName] ?? getenv($envName) ?: ''));
     }
 
     return $config;
@@ -282,7 +261,7 @@ function getAllowedAppleClientIds(): array
 }
 
 /**
- * Load the Apple Sign-In private key PEM from apple_auth_service.dart or a .p8 file path.
+ * Load the Apple Sign-In private key PEM from server-side configuration.
  */
 function getApplePrivateKeyPem(): string
 {
@@ -467,7 +446,7 @@ function revokeAppleToken(string $token, string $tokenTypeHint = 'refresh_token'
 
     $clientSecret = buildAppleClientSecret($clientId);
     if ($clientSecret === null) {
-        error_log('[Apple Auth] Cannot revoke Apple token: teamId, keyId, or privateKey is missing in apple_auth_service.dart.');
+        error_log('[Apple Auth] Cannot revoke Apple token: configure APPLE_TEAM_ID, APPLE_KEY_ID, and APPLE_PRIVATE_KEY on the server.');
         return false;
     }
 

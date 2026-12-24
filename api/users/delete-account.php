@@ -61,10 +61,23 @@ try {
         }
     }
     $appleClientId = !empty($meta['apple_client_id']) ? (string) $meta['apple_client_id'] : null;
+    $appleLinked = ($account['auth_provider'] ?? '') === 'apple' || !empty($meta['apple_sub']);
     if (!empty($meta['apple_refresh_token'])) {
-        revokeAppleToken((string) $meta['apple_refresh_token'], 'refresh_token', $appleClientId);
-    } elseif (!empty($meta['apple_access_token'])) {
-        revokeAppleToken((string) $meta['apple_access_token'], 'access_token', $appleClientId);
+        $appleRevoked = revokeAppleToken((string) $meta['apple_refresh_token'], 'refresh_token', $appleClientId);
+    } else {
+        $appleRevoked = false;
+    }
+    if (!$appleRevoked && !empty($meta['apple_access_token'])) {
+        $appleRevoked = revokeAppleToken((string) $meta['apple_access_token'], 'access_token', $appleClientId);
+    }
+    if ($appleLinked && !$appleRevoked) {
+        error_log('[Delete User Account] Apple token revocation failed or no revocable Apple token is stored for auth ID ' . $auth_id . '.');
+        http_response_code(503);
+        echo json_encode([
+            'success' => false,
+            'message' => 'Apple Sign-In could not be revoked, so your account was not deleted. Please try again later or contact support.',
+        ]);
+        exit;
     }
 
     $pdo->beginTransaction();

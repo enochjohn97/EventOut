@@ -43,7 +43,12 @@ Freebuff/restart note: background servers die on restart — just rerun the line
 
 All secrets live in `.env` (gitignored). `.env.example` is a placeholder
 template — never put real keys in it. Key groups: `DB_`, `MAIL_`, `PAYSTACK_`,
-`BREVO_`, `GOOGLE_`, `QR_SECRET`, `CRON_SECRET`, `APP_URL`.
+`BREVO_`, `GOOGLE_`, `APPLE_`, `QR_SECRET`, `CRON_SECRET`, `APP_URL`.
+
+Apple Sign-In signing credentials (`APPLE_TEAM_ID`, `APPLE_KEY_ID`,
+`APPLE_PRIVATE_KEY` or `APPLE_PRIVATE_KEY_PATH`) are read by PHP on the server
+only. Keep the `.p8` key out of the Flutter app and repository; prefer a
+server-side secret or a key file outside the web root.
 
 - Local vs live: on `localhost`/`127.0.0.1` the app auto-uses the request
   host; other hosts use `APP_URL` and (if set) the `LIVE_DB_` credentials.

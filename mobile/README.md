@@ -27,7 +27,7 @@ Flutter companion app for Eventra attendees.
 
 - `Info.plist` already contains `GIDClientID` and the reversed client ID URL scheme `com.googleusercontent.apps.76953809917-eguefgb6sgetu8a7g5grjh966il7slq6`. If you change the iOS client ID, update **both** keys together.
 - The iOS OAuth client in Google Cloud Console must have bundle id `com.eventout.mobile` registered (see `PRODUCT_BUNDLE_IDENTIFIER` in `project.pbxproj`). Apple bundle IDs cannot contain underscores, so this is the valid iOS equivalent of the Android package `com.eventout_mobile`. The existing iOS OAuth client belongs to the old bundle id; register a new iOS client for `com.eventout.mobile` and update `GIDClientID` and the reversed client ID URL scheme together.
-- `google_sign_in` does not use Firebase configuration. However, this app's push notifications do: register the iOS app (`com.eventout.mobile`) in Firebase, add its `GoogleService-Info.plist` to the Runner target in Xcode, and configure an APNs authentication key in Firebase. The plist is not included in this project, so push stays disabled until you add it.
+- `google_sign_in` does not use Firebase configuration. However, this app's push notifications do: register the iOS app (`com.eventout.mobile`) in Firebase, add its real `GoogleService-Info.plist` to the Runner target in Xcode, and configure an APNs authentication key in Firebase. The iOS plist is not included, and `android/app/google-services.json` is only a placeholder; replace both with files downloaded from the authorized Firebase project before enabling push.
 
 ## Build iOS on a Mac
 

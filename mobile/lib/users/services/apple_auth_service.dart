@@ -9,23 +9,6 @@ import '../../core/storage/secure_storage.dart';
 import '../models/user_model.dart';
 import 'user_profile_service.dart';
 
-/// Sign in with Apple credentials.
-///
-/// Fill these values in manually. The PHP API reads the same values from this
-/// file (see `includes/helpers/apple-auth-helper.php`), so this is the only
-/// place that holds the Apple Sign-In configuration.
-///
-/// For `privateKey` you can use a single-quoted string with `\n` escapes, or a
-/// triple-quoted multi-line string.
-class AppleAuthConfig {
-  static const String teamId = '';
-  static const String serviceId = '';
-  static const String bundleId = 'com.eventout.mobile';
-  static const String keyId = '';
-  static const String privateKey = '';
-  static const String privateKeyPath = '';
-}
-
 /// Sign in with Apple → backend session exchange.
 ///
 /// Backend contract (`api/auth/apple-handler.php`): `POST /auth/apple` with

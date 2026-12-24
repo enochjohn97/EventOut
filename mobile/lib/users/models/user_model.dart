@@ -66,13 +66,7 @@ class UserModel {
   bool get isProfileComplete =>
       name.trim().isNotEmpty &&
       email.trim().isNotEmpty &&
-      (phone?.trim().isNotEmpty ?? false) &&
-      (dob?.trim().isNotEmpty ?? false) &&
-      (gender?.trim().isNotEmpty ?? false) &&
-      (country?.trim().isNotEmpty ?? false) &&
-      (state?.trim().isNotEmpty ?? false) &&
-      (city?.trim().isNotEmpty ?? false) &&
-      (address?.trim().isNotEmpty ?? false);
+      (phone?.trim().isNotEmpty ?? false);
 
   UserModel copyWith({
     String? name,
