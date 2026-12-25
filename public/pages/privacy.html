@@ -52,8 +52,8 @@
       <a class="back-link" href="/index.html">← Back to EventOut</a>
 
       <h1>Privacy Policy</h1>
-      <p class="lede">Last updated 21 October 2026</p>
-      <p class="effective"><strong>Effective:</strong> 21 October 2026</p>
+      <p class="lede">Last updated 25 December 2026</p>
+      <p class="effective"><strong>Effective:</strong> 25 December 2026</p>
 
       <p>EventOut Inc. ("we", "us", "our") operates the EventOut platform, the app and website and the accompanying mobile application (together, the "Service"). This policy explains how we collect, use, store, and protect your personal data when you use the Service.</p>
       <p>By using the Service, you agree to the collection and use of information described here. If you do not agree, do not use the Service.</p>
@@ -76,7 +76,8 @@
         <h3>c. Information from others</h3>
         <ul>
           <li>Where you buy a ticket, we receive booking and payment details from the payment processor and, where relevant, from the event organiser.</li>
-          <li>Where you sign in with Google, we receive the information Google makes available through its sign-in API, as described in Google's own privacy policy.</li>
+          <li><strong>Google Sign-In:</strong> when you choose Google, we receive the account identifier, email address, and basic profile information Google returns to authenticate you.</li>
+          <li><strong>Sign in with Apple:</strong> when you choose Apple, we receive an Apple account subject identifier and the identity claims Apple supplies, which may include your email address (including a private relay address) and, on the first authorisation, your name. Our server validates the Apple identity token. If an authorisation code is supplied and the server exchange succeeds, the server may retain Apple access/refresh tokens and the Apple client identifier for account connection and revocation when you delete your account. These credentials are kept server-side and are not displayed in your profile.</li>
         </ul>
       </div>
 
@@ -121,9 +122,12 @@
       <div class="section">
         <p>We keep your personal data only as long as we need it:</p>
         <ul>
-          <li><strong>Account data</strong> is kept for as long as your account is active, plus a reasonable period after closure to comply with legal and financial obligations.</li>
-          <li><strong>Ticket and payment records</strong> are kept for the period needed for entry, refunds, disputes, tax, and legal claims  typically several years after the event.</li>
-          <li><strong>Usage and analytics data</strong> is kept in aggregated or anonymised form where possible, and for as long as we need it to improve the Service.</li>
+          <li><strong>Profile and login data:</strong> when an in-app deletion request completes, the account is disabled, login tokens and device push tokens are revoked, and profile fields such as name, contact details, address, profile image and organiser KYC/banking details are removed or anonymised. A minimal disabled account/profile reference may remain so retained transactions and tickets do not lose their database relationships.</li>
+          <li><strong>Tickets, orders, payments and refunds:</strong> these records are not automatically erased when an account is deleted. They may be retained in an anonymised or access-restricted form for ticket validity, event entry, refunds, chargebacks, disputes, fraud prevention, accounting, tax and other legal obligations. Tickets already issued may remain valid and continue to be checked.</li>
+          <li><strong>Organiser event records:</strong> event and listing information may remain available where needed to support attendees, existing tickets, refunds and event history. Personal organiser profile and payout/KYC information is removed from the account profile.</li>
+          <li><strong>Security and compliance records:</strong> limited records may be retained for the period required to investigate abuse, enforce our terms, resolve disputes or meet legal obligations.</li>
+          <li><strong>Apple connection data:</strong> where an Apple token was obtained and server credentials are configured, we use it to request revocation during account deletion. Revocation credentials are removed from the account metadata after successful revocation.</li>
+          <li><strong>Usage data:</strong> retained only as needed for service operation, security and analytics, and aggregated or anonymised where practicable.</li>
         </ul>
         <p>When we no longer need your data, we delete or anonymise it in line with our retention obligations.</p>
       </div>
@@ -144,7 +148,7 @@
           <li>Withdraw consent where we rely on your consent to process your data  this does not affect processing that is necessary for the Service or required by law.</li>
           <li>Object to or restrict marketing communications where applicable.</li>
         </ul>
-        <p>You can also delete your account and data through the Service, as described in our "Delete your data" page. To exercise any of these rights, contact us at <a href="mailto:attoneex@gmail.com" style="color:var(--primary)">attoneex@gmail.com</a>. We will respond within a reasonable time and within the period required by law where applicable.</p>
+        <p>Attendees can request account deletion from the in-app profile screen. Organisers can request deletion from the organiser app profile screen. The deletion process disables access and removes or anonymises profile information while retaining records described above where required for tickets, payments, refunds, disputes or legal obligations. The website information page explains this process; if you cannot sign in, contact us at <a href="mailto:attoneex@gmail.com" style="color:var(--primary)">attoneex@gmail.com</a>. We will respond within a reasonable time and within the period required by law where applicable.</p>
       </div>
 
       <h2>9. Children</h2>

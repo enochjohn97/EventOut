@@ -260,7 +260,7 @@ function getAllowedAppleClientIds(): array
     $config = getAppleAuthConfig();
     $bundleId = trim((string) ($config['bundleId'] ?? ''));
     if ($bundleId === '') {
-        $bundleId = 'com.eventout.mobile';
+        $bundleId = 'com.eventoutmobile';
     }
     $serviceId = trim((string) ($config['serviceId'] ?? ''));
 
@@ -347,7 +347,7 @@ function buildAppleClientSecret(?string $clientId = null): ?string
     if ($clientId === null || $clientId === '') {
         $bundleId = trim((string) ($config['bundleId'] ?? ''));
         $serviceId = trim((string) ($config['serviceId'] ?? ''));
-        $clientId = $bundleId !== '' ? $bundleId : ($serviceId !== '' ? $serviceId : 'com.eventout.mobile');
+        $clientId = $bundleId !== '' ? $bundleId : ($serviceId !== '' ? $serviceId : 'com.eventoutmobile');
     }
 
     if ($teamId === '' || $keyId === '' || $pem === '') {
@@ -398,7 +398,7 @@ function exchangeAppleAuthorizationCode(string $code, ?string $clientId = null):
 
     if ($clientId === null || $clientId === '') {
         $bundleId = trim((string) (getAppleAuthConfig()['bundleId'] ?? ''));
-        $clientId = $bundleId !== '' ? $bundleId : 'com.eventout.mobile';
+        $clientId = $bundleId !== '' ? $bundleId : 'com.eventoutmobile';
     }
 
     $clientSecret = buildAppleClientSecret($clientId);
@@ -448,7 +448,7 @@ function revokeAppleToken(string $token, string $tokenTypeHint = 'refresh_token'
 
     if ($clientId === null || $clientId === '') {
         $bundleId = trim((string) (getAppleAuthConfig()['bundleId'] ?? ''));
-        $clientId = $bundleId !== '' ? $bundleId : 'com.eventout.mobile';
+        $clientId = $bundleId !== '' ? $bundleId : 'com.eventoutmobile';
     }
 
     $clientSecret = buildAppleClientSecret($clientId);

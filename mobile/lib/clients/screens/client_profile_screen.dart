@@ -234,9 +234,10 @@ class _ClientProfileScreenState extends State<ClientProfileScreen> {
       context,
       title: 'Delete organizer account?',
       message:
-          'This permanently deletes your client profile, events, tickets and '
-          'payment records. Attendee tickets for your events stop working. '
-          'This cannot be undone.',
+          'Your organiser sign-in and personal profile information will be '
+          'deleted. Events, issued tickets, payment and refund records needed '
+          'for attendees, disputes or legal obligations will be retained in '
+          'an anonymised form. You will lose access to this organiser account.',
       confirm: 'Delete permanently',
       isDestructive: true,
     );

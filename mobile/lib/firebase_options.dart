@@ -59,7 +59,7 @@ class DefaultFirebaseOptions {
 
   static const FirebaseOptions ios = FirebaseOptions(
     apiKey: 'AIzaSyD6xwxkawuQFXpJUasC6I-v0j8JW0TNmoc',
-    appId: '1:368451222794:ios:0c31e7520059fd93b70ef3',
+    appId: '1:368451222794:ios:c29746e3c27ba8ebb70ef3',
     messagingSenderId: '368451222794',
     projectId: 'eventout-52b76',
     storageBucket: 'eventout-52b76.firebasestorage.app',

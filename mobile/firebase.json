@@ -11,7 +11,7 @@
       "ios": {
         "default": {
           "projectId": "eventout-52b76",
-          "appId": "1:368451222794:ios:0c31e7520059fd93b70ef3",
+          "appId": "1:368451222794:ios:c29746e3c27ba8ebb70ef3",
           "fileOutput": "ios/Runner/GoogleService-Info.plist"
         }
       },

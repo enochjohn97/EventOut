@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
+import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 
 import '../../core/network/api_client.dart';
 import '../../core/network/api_exception.dart';
@@ -126,18 +127,67 @@ class UserProfileService {
   /// Permanently deletes the signed-in attendee account (and revokes Apple
   /// tokens server-side when applicable, per App Store Guideline 5.1.1(v)).
   static Future<void> deleteAccount() async {
-    late Response<dynamic> response;
-    try {
-      response = await _dio.post(
+    Future<Response<dynamic>> submit({String? appleAuthorizationCode}) {
+      return _dio.post(
         '/users/delete-account',
+        data: {
+          if (appleAuthorizationCode != null && appleAuthorizationCode.isNotEmpty)
+            'authorization_code': appleAuthorizationCode,
+        },
         options: Options(
           extra: {'skipAuthRecovery': true},
-          receiveTimeout: const Duration(seconds: 20),
+          receiveTimeout: const Duration(seconds: 25),
         ),
       );
-    } on DioException catch (error) {
-      throw apiErrorFromDio(error, 'Could not delete your account.');
     }
+
+    Response<dynamic> response;
+    try {
+      response = await submit();
+    } on DioException catch (error) {
+      final body = error.response?.data;
+      final requiresAppleReauth =
+          error.response?.statusCode == 409 &&
+          body is Map &&
+          body['requires_apple_reauth'] == true;
+      if (!requiresAppleReauth) {
+        throw apiErrorFromDio(error, 'Could not delete your account.');
+      }
+
+      final AuthorizationCredentialAppleID credential;
+      try {
+        credential = await SignInWithApple.getAppleIDCredential(
+          scopes: const [],
+        );
+      } on SignInWithAppleAuthorizationException catch (appleError) {
+        if (appleError.code == AuthorizationErrorCode.canceled) {
+          throw const ApiException('Account deletion was cancelled.');
+        }
+        throw const ApiException(
+          'Please confirm your Apple sign-in to delete this account.',
+        );
+      } catch (_) {
+        throw const ApiException(
+          'Please confirm your Apple sign-in to delete this account.',
+        );
+      }
+
+      final code = credential.authorizationCode;
+      if (code.isEmpty) {
+        throw const ApiException(
+          'Apple did not provide a revocation code. Please try again.',
+        );
+      }
+      try {
+        response = await submit(appleAuthorizationCode: code);
+      } on DioException catch (retryError) {
+        throw apiErrorFromDio(
+          retryError,
+          'Could not securely disconnect Sign in with Apple.',
+        );
+      }
+    }
+
     final data = _toMap(response.data);
     if (data['success'] != true) {
       throw ApiException(
