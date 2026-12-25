@@ -1,26 +1,51 @@
 {
   "project_info": {
-    "project_number": "000000000000",
-    "project_id": "REPLACE-WITH-YOUR-FIREBASE-PROJECT-ID",
-    "storage_bucket": "REPLACE-WITH-YOUR-FIREBASE-PROJECT-ID.appspot.com"
+    "project_number": "368451222794",
+    "project_id": "eventout-52b76",
+    "storage_bucket": "eventout-52b76.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:000000000000:android:REPLACEME0000000000",
+        "mobilesdk_app_id": "1:368451222794:android:9073c3ef0d3776a3b70ef3",
         "android_client_info": {
-          "package_name": "com.eventout_mobile"
+          "package_name": "com.eventoutmobile"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "368451222794-7t60hlc1m2594hcvb9k9nct6dc7timj6.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.eventoutmobile",
+            "certificate_hash": "df572a32825e6d8d0f3980533108d6f72a2f569c"
+          }
+        },
+        {
+          "client_id": "368451222794-n5nu7mog8cd4pvl983ck9pqitfhita3e.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
-          "current_key": "AIzaSyREPLACE_ME_WITH_YOUR_REAL_FCM_API_KEY_000"
+          "current_key": "AIzaSyDnI3pI1ZqwNP9sT9b8QA-gFHST0htDEn4"
         }
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "368451222794-n5nu7mog8cd4pvl983ck9pqitfhita3e.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "368451222794-ut3ouir2423coruhklo5d1b4qct0j1us.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.eventoutmobile"
+              }
+            }
+          ]
         }
       }
     }

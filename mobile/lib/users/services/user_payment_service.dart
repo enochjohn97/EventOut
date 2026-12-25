@@ -56,11 +56,14 @@ class UserPaymentService {
             'email': contactInfo['email'],
             'phone': contactInfo['phone'],
           },
-          if (giftRecipientEmail != null && giftRecipientEmail.trim().isNotEmpty) ...{
+          if (giftRecipientEmail != null &&
+              giftRecipientEmail.trim().isNotEmpty) ...{
             'gift_recipient_email': giftRecipientEmail.trim().toLowerCase(),
-            if (giftRecipientName != null && giftRecipientName.trim().isNotEmpty)
+            if (giftRecipientName != null &&
+                giftRecipientName.trim().isNotEmpty)
               'gift_recipient_name': giftRecipientName.trim(),
-            if (giftRecipientPhone != null && giftRecipientPhone.trim().isNotEmpty)
+            if (giftRecipientPhone != null &&
+                giftRecipientPhone.trim().isNotEmpty)
               'gift_recipient_phone': giftRecipientPhone.trim(),
           },
         },
@@ -73,8 +76,10 @@ class UserPaymentService {
             body['message']?.toString() ??
                 'You have exceeded the limit of 50 temporary accounts.',
             _storeLinks(body['store_links']),
-            creationCount: int.tryParse(body['creation_count']?.toString() ?? '') ?? 50,
-            creationLimit: int.tryParse(body['creation_limit']?.toString() ?? '') ?? 50,
+            creationCount:
+                int.tryParse(body['creation_count']?.toString() ?? '') ?? 50,
+            creationLimit:
+                int.tryParse(body['creation_limit']?.toString() ?? '') ?? 50,
           );
         }
         if (body['recipient_not_registered'] == true) {
@@ -94,8 +99,10 @@ class UserPaymentService {
           data['message']?.toString() ??
               'You have exceeded the limit of 50 temporary accounts.',
           _storeLinks(data['store_links']),
-          creationCount: int.tryParse(data['creation_count']?.toString() ?? '') ?? 50,
-          creationLimit: int.tryParse(data['creation_limit']?.toString() ?? '') ?? 50,
+          creationCount:
+              int.tryParse(data['creation_count']?.toString() ?? '') ?? 50,
+          creationLimit:
+              int.tryParse(data['creation_limit']?.toString() ?? '') ?? 50,
         );
       }
       if (data['recipient_not_registered'] == true) {
@@ -113,22 +120,28 @@ class UserPaymentService {
   }
 
   /// Check quota for temporary account creations by the current user.
-  static Future<({
-    int creationCount,
-    int creationLimit,
-    int creationsLeft,
-    String? warning,
-    bool limitExceeded,
-    GiftStoreLinks storeLinks,
-  })> checkRecipientQuota() async {
+  static Future<
+    ({
+      int creationCount,
+      int creationLimit,
+      int creationsLeft,
+      String? warning,
+      bool limitExceeded,
+      GiftStoreLinks storeLinks,
+    })
+  >
+  checkRecipientQuota() async {
     try {
       final response = await _dio.get('/payments/recipient-quota');
       final data = _toMap(response.data);
       final links = _storeLinks(data['store_links']);
       return (
-        creationCount: int.tryParse(data['creation_count']?.toString() ?? '') ?? 0,
-        creationLimit: int.tryParse(data['creation_limit']?.toString() ?? '') ?? 50,
-        creationsLeft: int.tryParse(data['creations_left']?.toString() ?? '') ?? 50,
+        creationCount:
+            int.tryParse(data['creation_count']?.toString() ?? '') ?? 0,
+        creationLimit:
+            int.tryParse(data['creation_limit']?.toString() ?? '') ?? 50,
+        creationsLeft:
+            int.tryParse(data['creations_left']?.toString() ?? '') ?? 50,
         warning: data['warning']?.toString(),
         limitExceeded: data['limit_exceeded'] == true,
         storeLinks: links,
@@ -148,9 +161,12 @@ class UserPaymentService {
   static GiftStoreLinks _storeLinks(dynamic raw) {
     final map = raw is Map ? raw : const {};
     return GiftStoreLinks(
-      android: map['android']?.toString() ??
-          'https://play.google.com/store/apps/details?id=com.eventout_mobile',
-      ios: map['ios']?.toString() ?? 'https://apps.apple.com/search?term=EventOut',
+      android:
+          map['android']?.toString() ??
+          'https://play.google.com/store/apps/details?id=com.eventoutmobile',
+      ios:
+          map['ios']?.toString() ??
+          'https://apps.apple.com/search?term=EventOut',
     );
   }
 
@@ -175,7 +191,9 @@ class UserPaymentService {
   /// [initializePayment] so callers that only need the mode don't have to
   /// re-parse the full result.
   static String organizerPaystackModeFromResult(Map<String, dynamic> result) {
-    final mode = (result['organizer_paystack_mode'] ?? '').toString().toLowerCase();
+    final mode = (result['organizer_paystack_mode'] ?? '')
+        .toString()
+        .toLowerCase();
     return mode.isEmpty ? 'unknown' : mode;
   }
 
@@ -261,9 +279,15 @@ class InitializeResult {
       reference: data['reference']?.toString() ?? '',
       orderId: (data['order_id'] ?? 0) as int,
       amount: amount is num ? amount : num.tryParse(amount.toString()) ?? 0,
-      organizerPaystackMode: (data['organizer_paystack_mode'] ?? '').toString().toLowerCase(),
-      isFree: data['is_free'] == true ||
-          (amount is num ? amount <= 0 : num.tryParse(amount.toString()) != null && num.parse(amount.toString()) <= 0),
+      organizerPaystackMode: (data['organizer_paystack_mode'] ?? '')
+          .toString()
+          .toLowerCase(),
+      isFree:
+          data['is_free'] == true ||
+          (amount is num
+              ? amount <= 0
+              : num.tryParse(amount.toString()) != null &&
+                    num.parse(amount.toString()) <= 0),
       giftWarning: data['gift_warning']?.toString(),
       creationsLeft: int.tryParse(data['creations_left']?.toString() ?? ''),
       creationCount: int.tryParse(data['creation_count']?.toString() ?? ''),

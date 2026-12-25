@@ -45,15 +45,18 @@ class GoogleAuthService {
     if (_initialized) return;
 
     const serverClientId = String.fromEnvironment(
-      'GOOGLE_SERVER_CLIENT_ID',
-      defaultValue:
-          '76953809917-o7bf7c7qbvpu7qglejqe77as5gb609fb.apps.googleusercontent.com',
+      'GOOGLE_MOBILE_SERVER_CLIENT_ID',
+      defaultValue: String.fromEnvironment(
+        'GOOGLE_SERVER_CLIENT_ID',
+        defaultValue:
+            '368451222794-n5nu7mog8cd4pvl983ck9pqitfhita3e.apps.googleusercontent.com',
+      ),
     );
 
     const androidClientId = String.fromEnvironment(
       'GOOGLE_ANDROID_CLIENT_ID',
       defaultValue:
-          '76953809917-eetkrdqtda43el15vir4dpghhml53dnr.apps.googleusercontent.com',
+          '368451222794-7t60hlc1m2594hcvb9k9nct6dc7timj6.apps.googleusercontent.com',
     );
 
     // NOTE: the iOS client ID is intentionally NOT passed here — iOS resolves

@@ -230,8 +230,16 @@ $payload = json_decode($response, true);
 $webClientId = getGoogleClientId();
 $androidClientId = $_ENV['GOOGLE_ANDROID_CLIENT_ID'] ?? '76953809917-eetkrdqtda43el15vir4dpghhml53dnr.apps.googleusercontent.com';
 $iosClientId = $_ENV['GOOGLE_IOS_CLIENT_ID'] ?? '76953809917-eguefgb6sgetu8a7g5grjh966il7slq6.apps.googleusercontent.com';
+$mobileServerClientId = $_ENV['GOOGLE_MOBILE_SERVER_CLIENT_ID'] ?? '368451222794-n5nu7mog8cd4pvl983ck9pqitfhita3e.apps.googleusercontent.com';
+$mobileIosClientId = $_ENV['GOOGLE_MOBILE_IOS_CLIENT_ID'] ?? '368451222794-ut3ouir2423coruhklo5d1b4qct0j1us.apps.googleusercontent.com';
 
-$allowedClients = array_filter([$webClientId, $androidClientId, $iosClientId]);
+$allowedClients = array_unique(array_filter([
+    $webClientId,
+    $androidClientId,
+    $iosClientId,
+    $mobileServerClientId,
+    $mobileIosClientId,
+]));
 
 if (empty($allowedClients) || !isset($payload['aud']) || !in_array($payload['aud'], $allowedClients)) {
     echo json_encode(['success' => false, 'message' => 'Token audience mismatch.']);

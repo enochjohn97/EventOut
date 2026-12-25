@@ -51,8 +51,6 @@
 	</dict>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
-	<!-- Required so APNs can deliver push in the background and wake the app
-	     when a notification is tapped (cold-launch deep link to the event). -->
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>remote-notification</string>
@@ -74,16 +72,13 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
-	<!-- Local/dev API servers are plain http; the production API is https.
-	     NSAllowsLocalNetworking keeps App Transport Security strict for the
-	     internet while still allowing a LAN/emulator dev server on iOS. -->
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
 	<key>GIDClientID</key>
-	<string>76953809917-eguefgb6sgetu8a7g5grjh966il7slq6.apps.googleusercontent.com</string>
+	<string>368451222794-ut3ouir2423coruhklo5d1b4qct0j1us.apps.googleusercontent.com</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -91,7 +86,7 @@
 			<string>Editor</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>com.googleusercontent.apps.76953809917-eguefgb6sgetu8a7g5grjh966il7slq6</string>
+				<string>com.googleusercontent.apps.368451222794-ut3ouir2423coruhklo5d1b4qct0j1us</string>
 			</array>
 		</dict>
 		<dict>
@@ -99,7 +94,6 @@
 			<string>Editor</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<!-- Deep link from the web "View Event" popup: eventout://event?id=N -->
 				<string>eventout</string>
 			</array>
 		</dict>

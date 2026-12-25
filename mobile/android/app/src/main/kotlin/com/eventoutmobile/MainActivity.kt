@@ -1,4 +1,5 @@
-package com.eventout_mobile
+package com.eventoutmobile
+
 import io.flutter.embedding.android.FlutterActivity
 
 class MainActivity : FlutterActivity()

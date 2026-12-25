@@ -15,19 +15,18 @@ Flutter companion app for Eventra attendees.
 2. Register the app's **SHA-1 and SHA-256 fingerprints** on the **Android** OAuth client:
    - debug keystore: `cd android && ./gradlew signingReport` (or `keytool -list -v -alias androiddebugkey -keystore %USERPROFILE%\.android\debug.keystore -storepass android`)
    - release keystore: run the same `keytool` command against your release keystore.
-   - Debug signing SHA-1: `DF:57:2A:32:82:5E:6D:8D:0F:39:80:53:31:08:D6:F7:2A:2F:56:9C`; SHA-256: `B8:44:D3:A9:E5:81:53:7A:C6:69:15:9D:95:3C:8A:16:AA:99:AA:2B:4A:DF:F7:5A:3C:68:26:4D:7F:45:56:A1`.
+   - Get the exact debug fingerprint for your machine with `cd android && ./gradlew signingReport`; do not assume another machine's debug key is the same.
    - Release upload-key SHA-1: `B1:56:96:61:F3:3A:44:B7:83:CA:EA:60:A0:D8:B3:19:45:CB:E2:CB`; SHA-256: `DA:9E:E1:55:86:EC:8E:A5:2A:83:03:BB:32:DA:64:CD:34:9B:BC:D2:D4:F6:72:1E:07:B3:D9:F1:4F:67:2E:35`.
    - If Play App Signing is enabled, also add the app-signing certificate fingerprints shown in Play Console; Play signs delivered app installs with that certificate.
-   - The current device test fails after account selection with Google's `UNREGISTERED_ON_API_CONSOLE`; register this package and signing certificate on an Android OAuth client in the same Cloud project as the web client.
-   - The fingerprint must be on the client whose **package name is `com.eventout_mobile`** (rename the app id and re-register if you change it).
+   - Register the exact package (`com.eventoutmobile`) and each signing certificate on an Android OAuth client in the same Cloud project. An unregistered debug key can produce Google's `UNREGISTERED_ON_API_CONSOLE`; the app then falls back to browser sign-in.
 3. **OAuth consent screen** must be published (or the testers list must include the Google account used on device) and the `.../auth/...` scope must be non-sensitive / approved.
 4. If the API is hosted behind a challenge/WAF (e.g. InfinityFree-style), requests from the app must be allowlisted — see the splash-screen cookie bypass for that host.
 
 ### Manual steps (iOS)
 
-- `Info.plist` already contains `GIDClientID` and the reversed client ID URL scheme `com.googleusercontent.apps.76953809917-eguefgb6sgetu8a7g5grjh966il7slq6`. If you change the iOS client ID, update **both** keys together.
-- The iOS OAuth client in Google Cloud Console must have bundle id `com.eventout.mobile` registered (see `PRODUCT_BUNDLE_IDENTIFIER` in `project.pbxproj`). Apple bundle IDs cannot contain underscores, so this is the valid iOS equivalent of the Android package `com.eventout_mobile`. The existing iOS OAuth client belongs to the old bundle id; register a new iOS client for `com.eventout.mobile` and update `GIDClientID` and the reversed client ID URL scheme together.
-- `google_sign_in` does not use Firebase configuration. However, this app's push notifications do: register the iOS app (`com.eventout.mobile`) in Firebase, add its real `GoogleService-Info.plist` to the Runner target in Xcode, and configure an APNs authentication key in Firebase. The iOS plist is not included, and `android/app/google-services.json` is only a placeholder; replace both with files downloaded from the authorized Firebase project before enabling push.
+- The iOS bundle identifier is `com.eventoutmobile` in the Runner target and Firebase configuration. `Info.plist` uses the matching iOS OAuth client ID and reversed URL scheme from `GoogleService-Info.plist`.
+- Native Google Sign-In uses the Android and iOS OAuth clients registered with the Firebase project. The backend accepts their mobile token audiences using `GOOGLE_MOBILE_SERVER_CLIENT_ID` and `GOOGLE_MOBILE_IOS_CLIENT_ID` (defaults match the checked-in Firebase configuration). The browser fallback still uses `GOOGLE_SERVER_CLIENT_ID`; its callback URI must remain registered with that web OAuth client.
+- Firebase push configuration is included for both platforms. The iOS `GoogleService-Info.plist` is part of the Runner target; push delivery still requires an APNs authentication key and provisioning profile with the APNs entitlement.
 
 ## Build iOS on a Mac
 
@@ -51,7 +50,7 @@ open ios/Runner.xcworkspace
 
 In Xcode, select the Runner target, set your Apple Developer team under
 **Signing & Capabilities**, and confirm the bundle identifier is
-`com.eventout.mobile`. Push Notifications is enabled in the project; push
+`com.eventoutmobile`. Push Notifications is enabled in the project; push
 delivery still requires an Apple provisioning profile with the APNs entitlement
 and an APNs key configured for the Firebase app. The iOS Google
 Sign-In OAuth client must also be registered for this bundle identifier. You
@@ -69,19 +68,20 @@ and the `/auth/google` exchange re-probes and retries once if the picked origin
 stops accepting connections mid-session.
 
 1. Copy `.env.example` to `.env` in project root and configure DB, Google, Paystack, mail keys.
-2. *(Local backend development only; use a trusted network for device testing)* Start PHP backend from repo root:
+2. _(Local backend development only; use a trusted network for device testing)_ Start PHP backend from repo root:
    ```bash
    php -S 0.0.0.0:8000 -t . server/index.php
    ```
-3. *(Local backend development only)* Configure API URL when running the app:
+3. _(Local backend development only)_ Configure API URL when running the app:
    - Android emulator: `--dart-define=API_BASE_URL=http://10.0.2.2:8000/api`
    - iOS simulator: `--dart-define=API_BASE_URL=http://127.0.0.1:8000/api`
    - Flutter web in a local browser: `--dart-define=API_BASE_URL=http://localhost:8000/api`
    - Physical device: use your computer's current Wi-Fi IPv4 address, e.g. `http://192.168.1.43:8000/api` (not the router address such as `192.168.1.1`; a phone's `localhost` points to the phone). If the override is omitted or stale, the app searches the phone's private Wi-Fi subnet for the PHP API.
    - Production: `https://eventout.com.ng/api` (default)
-   - Add `GOOGLE_ANDROID_CLIENT_ID` and `GOOGLE_IOS_CLIENT_ID` for the native
-     OAuth clients, plus `GOOGLE_SERVER_CLIENT_ID` for the backend web client
-     (the audience the Android token is minted for).
+   - Keep `GOOGLE_SERVER_CLIENT_ID` set to the backend web OAuth client used
+     by the browser fallback. The native app uses `GOOGLE_MOBILE_SERVER_CLIENT_ID`
+     for its ID-token audience and `GOOGLE_ANDROID_CLIENT_ID` for Android;
+     iOS reads its OAuth client ID from `Info.plist`.
    - For a Flutter web deployment on another domain, build with the live API URL
      and add the deployed web origin to the backend's `ALLOWED_ORIGINS`.
 
@@ -92,8 +92,8 @@ cd mobile
 flutter pub get
 flutter run \
    --dart-define=API_BASE_URL=http://10.0.2.2:8000/api \
+   --dart-define=GOOGLE_MOBILE_SERVER_CLIENT_ID=your-mobile-web-client-id \
    --dart-define=GOOGLE_ANDROID_CLIENT_ID=your-android-client-id \
-   --dart-define=GOOGLE_IOS_CLIENT_ID=your-ios-client-id \
    --dart-define=GOOGLE_SERVER_CLIENT_ID=your-web-server-client-id
 ```
 
@@ -166,8 +166,8 @@ falls back to re-probing when it stops answering.
 ## Hosting anti-bot challenge
 
 Some hosts (openresty/AES JS challenge) answer API requests with an HTML
-puzzle page instead of JSON — this is what produced *"Eventra API is blocked
-by the hosting security challenge"*. `HostChallenge`
+puzzle page instead of JSON — this is what produced _"Eventra API is blocked
+by the hosting security challenge"_. `HostChallenge`
 (`lib/core/network/host_challenge.dart`) solves it natively: extract the three
 `toNumbers(...)` values, AES-128-CBC decrypt with the page key, replay the
 request with the resulting `__test` cookie. The Dio interceptor does this
