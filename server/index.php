@@ -166,7 +166,7 @@ if (php_sapi_name() === 'cli-server') {
     // Serve actual static files (images, css, js, html, etc.) directly
     if (file_exists($fullPath) && is_file($fullPath)) {
         $ext = strtolower(pathinfo($fullPath, PATHINFO_EXTENSION));
-        
+
         if ($ext === 'html' || $ext === 'htm') {
             header("Cross-Origin-Opener-Policy: same-origin-allow-popups");
             header('Content-Type: text/html');
@@ -246,33 +246,35 @@ if (preg_match('#^/e/([A-Za-z0-9\-_]{1,150})$#', $uri, $m)) {
         echo '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Event unavailable - EventOut</title><body style="font-family:system-ui;max-width:640px;margin:12vh auto;padding:24px;text-align:center"><h1>Event unavailable</h1><p>This event link is invalid, unpublished, or no longer available.</p><a href="/">Return to EventOut</a></body></html>';
         exit;
     }
-    $shareMeta = json_decode((string)($shareEvent['metadata'] ?? '{}'), true);
-    if (is_array($shareMeta)) $shareEvent = array_merge($shareEvent, $shareMeta);
-    $esc = static fn($v): string => htmlspecialchars((string)($v ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-    $eventId = (int)$shareEvent['id'];
+    $shareMeta = json_decode((string) ($shareEvent['metadata'] ?? '{}'), true);
+    if (is_array($shareMeta))
+        $shareEvent = array_merge($shareEvent, $shareMeta);
+    $esc = static fn($v): string => htmlspecialchars((string) ($v ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $eventId = (int) $shareEvent['id'];
     $title = $esc($shareEvent['event_name'] ?? 'EventOut Event');
-    $descriptionRaw = trim((string)($shareEvent['description'] ?? ''));
+    $descriptionRaw = trim((string) ($shareEvent['description'] ?? ''));
     $description = $esc($descriptionRaw !== '' ? $descriptionRaw : 'Discover this event on EventOut.');
     $organizer = $esc($shareEvent['organizer_business_name'] ?? $shareEvent['organizer_name'] ?? 'EventOut Organizer');
-    $dateRaw = (string)($shareEvent['event_date'] ?? '');
+    $dateRaw = (string) ($shareEvent['event_date'] ?? '');
     $dateText = $esc($dateRaw !== '' ? date('D, M j, Y', strtotime($dateRaw)) : 'Date to be announced');
-    $timeText = $esc(trim((string)($shareEvent['event_time'] ?? '')) ?: 'Time to be announced');
-    $venueParts = array_filter([trim((string)($shareEvent['address'] ?? '')), trim((string)($shareEvent['city'] ?? '')), trim((string)($shareEvent['state'] ?? ''))]);
+    $timeText = $esc(trim((string) ($shareEvent['event_time'] ?? '')) ?: 'Time to be announced');
+    $venueParts = array_filter([trim((string) ($shareEvent['address'] ?? '')), trim((string) ($shareEvent['city'] ?? '')), trim((string) ($shareEvent['state'] ?? ''))]);
     $venue = $esc($venueParts ? implode(', ', $venueParts) : 'Location to be announced');
-    $listingType = strtolower((string)($shareEvent['listing_type'] ?? 'ticketed'));
-    $price = $esc($listingType === 'ads_only' ? 'Advertisement' : ('₦' . number_format((float)($shareEvent['regular_price'] ?? $shareEvent['price'] ?? 0), 0)));
-    $imagePath = trim(str_replace('\\', '/', (string)($shareEvent['image_path'] ?? '')));
-    if ($imagePath !== '' && !preg_match('#^https?://#i', $imagePath)) $imagePath = '/' . ltrim($imagePath, '/');
+    $listingType = strtolower((string) ($shareEvent['listing_type'] ?? 'ticketed'));
+    $price = $esc($listingType === 'ads_only' ? 'Advertisement' : ('₦' . number_format((float) ($shareEvent['regular_price'] ?? $shareEvent['price'] ?? 0), 0)));
+    $imagePath = trim(str_replace('\\', '/', (string) ($shareEvent['image_path'] ?? '')));
+    if ($imagePath !== '' && !preg_match('#^https?://#i', $imagePath))
+        $imagePath = '/' . ltrim($imagePath, '/');
     $origin = 'https://' . ($_SERVER['HTTP_HOST'] ?? 'eventout.com.ng');
     $imageUrl = $imagePath !== '' ? (preg_match('#^https?://#i', $imagePath) ? $imagePath : $origin . $imagePath) : $origin . '/public/assets/brand/logo-mark.png';
     $canonical = $origin . '/e/' . rawurlencode($shareTag);
-    $playStore = $_ENV['PLAY_STORE_URL'] ?? 'https://play.google.com/store/apps/details?id=com.eventout_mobile';
+    $playStore = $_ENV['PLAY_STORE_URL'] ?? 'https://play.google.com/store/apps/details?id=com.eventoutmobile';
     $appStore = $_ENV['APP_STORE_URL'] ?? 'https://apps.apple.com/search?term=EventOut';
     $playHtml = $esc($playStore);
     $iosHtml = $esc($appStore);
     $canonicalHtml = $esc($canonical);
     $imageHtml = $esc($imageUrl);
-    $jsonLd = json_encode(['@context'=>'https://schema.org','@type'=>'Event','name'=>html_entity_decode($title,ENT_QUOTES,'UTF-8'),'description'=>html_entity_decode($description,ENT_QUOTES,'UTF-8'),'startDate'=>$dateRaw ?: null,'image'=>$imageUrl,'url'=>$canonical,'location'=>['@type'=>'Place','name'=>html_entity_decode($venue,ENT_QUOTES,'UTF-8')]], JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+    $jsonLd = json_encode(['@context' => 'https://schema.org', '@type' => 'Event', 'name' => html_entity_decode($title, ENT_QUOTES, 'UTF-8'), 'description' => html_entity_decode($description, ENT_QUOTES, 'UTF-8'), 'startDate' => $dateRaw ?: null, 'image' => $imageUrl, 'url' => $canonical, 'location' => ['@type' => 'Place', 'name' => html_entity_decode($venue, ENT_QUOTES, 'UTF-8')]], JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
     echo <<<HTML
 <!doctype html><html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -312,7 +314,7 @@ HTML;
     $deepJson = json_encode('eventout://event?id=' . $eventId, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
     $playJson = json_encode($playStore, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
     $iosJson = json_encode($appStore, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
-    echo '<script>(function(){const deep=' . $deepJson . ',play=' . $playJson . ',ios=' . $iosJson . ';const ua=navigator.userAgent||"",android=/Android/i.test(ua),iphone=/iPhone|iPad|iPod/i.test(ua),store=android?play:(iphone?ios:play),prompt=document.getElementById("appPrompt");document.getElementById("promptStore").href=store;document.getElementById("androidStore").style.display=android?"inline-flex":"none";document.getElementById("iosStore").style.display=iphone?"inline-flex":"none";document.getElementById("promptStore").style.display=(android||iphone)?"block":"none";function openApp(){if(android){window.location.href="intent://event?id=' . $eventId . '#Intent;scheme=eventout;package=com.eventout_mobile;S.browser_fallback_url="+encodeURIComponent(play)+";end";}else if(iphone){let left=false;const mark=()=>{if(document.hidden)left=true;};document.addEventListener("visibilitychange",mark,{once:true});window.location.href=deep;window.setTimeout(()=>{if(!left&&!document.hidden)window.location.href=ios;},1600);}else{window.location.href=deep;}}document.getElementById("openEventApp").addEventListener("click",openApp);document.getElementById("promptOpenApp").addEventListener("click",openApp);document.getElementById("continueBrowser").addEventListener("click",()=>{prompt.style.display="none";});})();</script></body></html>';
+    echo '<script>(function(){const deep=' . $deepJson . ',play=' . $playJson . ',ios=' . $iosJson . ';const ua=navigator.userAgent||"",android=/Android/i.test(ua),iphone=/iPhone|iPad|iPod/i.test(ua),store=android?play:(iphone?ios:play),prompt=document.getElementById("appPrompt");document.getElementById("promptStore").href=store;document.getElementById("androidStore").style.display=android?"inline-flex":"none";document.getElementById("iosStore").style.display=iphone?"inline-flex":"none";document.getElementById("promptStore").style.display=(android||iphone)?"block":"none";function openApp(){if(android){window.location.href="intent://event?id=' . $eventId . '#Intent;scheme=eventout;package=com.eventoutmobile;S.browser_fallback_url="+encodeURIComponent(play)+";end";}else if(iphone){let left=false;const mark=()=>{if(document.hidden)left=true;};document.addEventListener("visibilitychange",mark,{once:true});window.location.href=deep;window.setTimeout(()=>{if(!left&&!document.hidden)window.location.href=ios;},1600);}else{window.location.href=deep;}}document.getElementById("openEventApp").addEventListener("click",openApp);document.getElementById("promptOpenApp").addEventListener("click",openApp);document.getElementById("continueBrowser").addEventListener("click",()=>{prompt.style.display="none";});})();</script></body></html>';
     exit;
 }
 if (preg_match('#^/e/([A-Za-z0-9\-_]{1,150})/pay$#', $uri, $m)) {
@@ -400,7 +402,7 @@ if (strpos($uri, '/api/') === 0) {
     // Trim trailing slashes so pretty mobile routes like /api/events/ (the
     // browser/Apache slashed form) resolve to the same handler as /api/events.
     $apiPath = trim(substr($uri, 5), '/'); // Strip /api/ and any trailing /
-    
+
     // Safety: Strip .php to prevent .php.php resolution
     $cleanPath = preg_replace('/\.php$/', '', $apiPath);
     $method = $_SERVER['REQUEST_METHOD'];
@@ -408,7 +410,7 @@ if (strpos($uri, '/api/') === 0) {
     // =========================================================================
     // REST API routes (mobile + web clients)
     // =========================================================================
-        $dispatchApi = static function (string $relativePath) use ($rootDir): void {
+    $dispatchApi = static function (string $relativePath) use ($rootDir): void {
         $fullPath = $rootDir . '/api/' . $relativePath;
         if (!file_exists($fullPath)) {
             http_response_code(404);
@@ -456,7 +458,7 @@ if (strpos($uri, '/api/') === 0) {
 
         // Paging is the handlers' contract: they page by `offset`. The router
         // only normalises the page size and never rewrites the offset.
-        $limit = (int)($_GET['limit'] ?? 10);
+        $limit = (int) ($_GET['limit'] ?? 10);
         if ($limit <= 0) {
             $limit = 10;
         }
@@ -471,7 +473,7 @@ if (strpos($uri, '/api/') === 0) {
                 'newest' => 'newest',
                 'merit' => 'merit',
             ];
-            $_GET['sort_by'] = $sortMap[strtolower((string)$_GET['sort'])] ?? $_GET['sort'];
+            $_GET['sort_by'] = $sortMap[strtolower((string) $_GET['sort'])] ?? $_GET['sort'];
         }
 
         // Any discovery filter is served by the search handler, which
@@ -486,7 +488,8 @@ if (strpos($uri, '/api/') === 0) {
                 $trimmed = trim((string) $value);
                 $hasDiscoveryFilters = $trimmed !== '' && $trimmed !== '0';
             }
-            if ($hasDiscoveryFilters) break;
+            if ($hasDiscoveryFilters)
+                break;
         }
 
         if ($hasDiscoveryFilters) {
@@ -576,14 +579,14 @@ if (strpos($uri, '/api/') === 0) {
     // Handle pluralization inconsistencies for main portals
     $mappings = [
         'client/login' => 'clients/login.php',
-        'user/login'   => 'users/login.php',
-        'admin/login'  => 'admin/login.php',
-        'auth/login'   => 'auth/login.php',
+        'user/login' => 'users/login.php',
+        'admin/login' => 'admin/login.php',
+        'auth/login' => 'auth/login.php',
         'admin/auth/check-session' => 'auth/check-session.php',
         'client/auth/check-session' => 'auth/check-session.php',
-        'user/auth/google-login'   => 'auth/google-handler.php',
+        'user/auth/google-login' => 'auth/google-handler.php',
         'client/auth/google-login' => 'auth/google-handler.php',
-        'admin/auth/google-login'  => 'auth/google-handler.php'
+        'admin/auth/google-login' => 'auth/google-handler.php'
     ];
 
     $targetFile = $mappings[$cleanPath] ?? ($cleanPath . '.php');
@@ -618,7 +621,7 @@ if (strpos($uri, '/api/') === 0) {
 http_response_code(404);
 header('Content-Type: text/html; charset=utf-8');
 echo '<!DOCTYPE html><html><head><meta charset="utf-8"><title>404 — EventOut</title>'
-   . '<style>body{font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#0f172a;color:#f8fafc;text-align:center}a{color:#ff5a5f}</style></head>'
-   . '<body><div><h1 style="font-size:4rem;margin:0 0 .5rem">404</h1><p>Page not found.</p>'
-   . '<p><a href="/index.html">Back to EventOut</a></p></div></body></html>';
+    . '<style>body{font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#0f172a;color:#f8fafc;text-align:center}a{color:#ff5a5f}</style></head>'
+    . '<body><div><h1 style="font-size:4rem;margin:0 0 .5rem">404</h1><p>Page not found.</p>'
+    . '<p><a href="/index.html">Back to EventOut</a></p></div></body></html>';
 exit;
